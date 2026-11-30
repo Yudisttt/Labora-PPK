@@ -274,7 +274,11 @@ export default function PraktikanIzinScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Ajukan izin baru"
-          onPress={() => router.push('/praktikan/ajukan-izin')}
+          onPress={() =>
+            router.navigate(
+              '/praktikan/ajukan-izin' as Parameters<typeof router.navigate>[0],
+            )
+          }
           style={({ pressed }) => [
             styles.fab,
             {
