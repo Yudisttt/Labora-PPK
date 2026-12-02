@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 
 const SANDBOX_STATUS_URL = 'https://api.sandbox.midtrans.com/v2';
 
-export function verifyNotificationSignature(notification, serverKey) {
+export function verifyNotificationSignature(notification, signatureSecretKey) {
   const { order_id: orderId, status_code: statusCode, gross_amount: grossAmount } =
     notification;
   const signature = notification.signature_key;
@@ -18,7 +18,10 @@ export function verifyNotificationSignature(notification, serverKey) {
   }
 
   const expected = createHash('sha512')
-    .update(`${orderId}${statusCode}${grossAmount}${serverKey}`, 'utf8')
+    .update(
+      `${orderId}${statusCode}${grossAmount}${signatureSecretKey}`,
+      'utf8',
+    )
     .digest();
   const supplied = Buffer.from(signature, 'hex');
 

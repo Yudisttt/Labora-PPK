@@ -19,7 +19,8 @@ export default async function handler(request, response) {
   }
 
   const serverKey = process.env.MIDTRANS_SERVER_KEY?.trim();
-  if (!serverKey) {
+  const signatureSecretKey = process.env.MIDTRANS_SIGNATURE_SECRET_KEY?.trim();
+  if (!serverKey || !signatureSecretKey) {
     return sendJson(response, 503, {
       error: 'Payment notification handler is not configured.',
     });
@@ -62,7 +63,7 @@ export default async function handler(request, response) {
     return sendJson(response, 401, { error: 'Invalid notification signature.' });
   }
 
-  if (!verifyNotificationSignature(notification, serverKey)) {
+  if (!verifyNotificationSignature(notification, signatureSecretKey)) {
     console.warn('[payment-webhook] Rejected notification: signature_mismatch');
     return sendJson(response, 401, { error: 'Invalid notification signature.' });
   }

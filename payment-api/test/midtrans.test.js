@@ -8,8 +8,8 @@ import {
 } from '../lib/midtrans.js';
 import { resolveSandboxIdentity } from '../lib/sandbox-auth.js';
 
-test('verifies a valid Midtrans notification signature', () => {
-  const serverKey = 'sandbox-server-key-for-test';
+test('verifies a valid Midtrans notification signature using its secret key', () => {
+  const signatureSecretKey = 'sandbox-signature-secret-key-for-test';
   const notification = {
     order_id: 'labora-test-order',
     status_code: '200',
@@ -17,11 +17,11 @@ test('verifies a valid Midtrans notification signature', () => {
   };
   notification.signature_key = createHash('sha512')
     .update(
-      `${notification.order_id}${notification.status_code}${notification.gross_amount}${serverKey}`,
+      `${notification.order_id}${notification.status_code}${notification.gross_amount}${signatureSecretKey}`,
     )
     .digest('hex');
 
-  assert.equal(verifyNotificationSignature(notification, serverKey), true);
+  assert.equal(verifyNotificationSignature(notification, signatureSecretKey), true);
   assert.equal(verifyNotificationSignature(notification, 'wrong-key'), false);
 });
 
@@ -32,7 +32,7 @@ test('rejects malformed notification signatures', () => {
       status_code: '200',
       gross_amount: '10000.00',
       signature_key: 'not-a-signature',
-    }, 'sandbox-server-key'),
+    }, 'sandbox-signature-secret-key'),
     false,
   );
 });

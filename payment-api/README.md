@@ -27,6 +27,9 @@ put the manual test token in the mobile app.
 Configure these Vercel Environment Variables before testing:
 
 - `MIDTRANS_SERVER_KEY`: a newly rotated **Sandbox** Server Key.
+- `MIDTRANS_SIGNATURE_SECRET_KEY`: the **Sandbox Signature Secret Key** from
+  Midtrans Access Keys. This is separate from a newly generated Server Key and
+  is used only to verify notification signatures.
 - `PAYMENT_SANDBOX_TEST_TOKEN`: a random secret of at least 32 characters.
 - `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY`:
   credentials for a Firebase service account with only the Firestore access
