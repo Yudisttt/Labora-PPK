@@ -12,6 +12,13 @@ function sendJson(response, statusCode, body) {
   return response.status(statusCode).json(body);
 }
 
+function getSafeErrorCode(error) {
+  if (error && typeof error === 'object' && 'code' in error) {
+    return String(error.code);
+  }
+  return error instanceof Error ? error.name : 'unknown';
+}
+
 export default async function handler(request, response) {
   if (request.method !== 'POST') {
     response.setHeader('Allow', 'POST');
@@ -21,6 +28,10 @@ export default async function handler(request, response) {
   const serverKey = process.env.MIDTRANS_SERVER_KEY?.trim();
   const signatureSecretKey = process.env.MIDTRANS_SIGNATURE_SECRET_KEY?.trim();
   if (!serverKey || !signatureSecretKey) {
+    console.error('[payment-webhook] Configuration missing', {
+      serverKeyConfigured: Boolean(serverKey),
+      signatureSecretKeyConfigured: Boolean(signatureSecretKey),
+    });
     return sendJson(response, 503, {
       error: 'Payment notification handler is not configured.',
     });
@@ -86,14 +97,20 @@ export default async function handler(request, response) {
       return sendJson(response, 404, { error: 'Sandbox transaction not found.' });
     }
     currentStatus = transactionSnapshot.data();
-  } catch {
+  } catch (error) {
+    console.error('[payment-webhook] Could not read sandbox transaction', {
+      code: getSafeErrorCode(error),
+    });
     return sendJson(response, 503, { error: 'Could not read sandbox transaction.' });
   }
 
   let verifiedStatus;
   try {
     verifiedStatus = await fetchSandboxStatus(orderId, serverKey);
-  } catch {
+  } catch (error) {
+    console.error('[payment-webhook] Could not verify Midtrans status', {
+      message: error instanceof Error ? error.message : 'unknown',
+    });
     return sendJson(response, 503, { error: 'Could not verify Midtrans status.' });
   }
 
@@ -140,7 +157,10 @@ export default async function handler(request, response) {
         updatedAt: FieldValue.serverTimestamp(),
       });
     });
-  } catch {
+  } catch (error) {
+    console.error('[payment-webhook] Could not update sandbox payment status', {
+      code: getSafeErrorCode(error),
+    });
     return sendJson(response, 503, {
       error: 'Could not update sandbox payment status.',
     });
