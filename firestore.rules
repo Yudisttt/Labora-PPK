@@ -14,20 +14,31 @@ service cloud.firestore {
       return /databases/$(database)/documents/participants/$(classId + '_' + uid);
     }
 
+    function userRole() {
+      return signedIn() && exists(userPath(request.auth.uid))
+        ? get(userPath(request.auth.uid)).data.role
+        : '';
+    }
+
     function isAssistant() {
-      return signedIn()
-        && exists(userPath(request.auth.uid))
-        && get(userPath(request.auth.uid)).data.role == 'asisten';
+      return userRole() == 'asisten';
+    }
+
+    function isAslab() {
+      return userRole() == 'aslab';
     }
 
     function isPraktikan() {
-      return signedIn()
-        && exists(userPath(request.auth.uid))
-        && get(userPath(request.auth.uid)).data.role == 'praktikan';
+      return userRole() == 'praktikan';
     }
 
     function isKnownUser() {
-      return isAssistant() || isPraktikan();
+      return isAssistant() || isPraktikan() || isAslab();
+    }
+
+    // Staf = pemilik data (asisten dan aslab)
+    function isStaff() {
+      return isAssistant() || isAslab();
     }
 
     function ownsClass(classId) {
@@ -104,7 +115,7 @@ service cloud.firestore {
         && request.resource.data.name is string
         && request.resource.data.identityNumber is string
         && request.resource.data.program is string;
-      allow read: if signedIn() && (request.auth.uid == uid || isAssistant());
+      allow read: if signedIn() && (request.auth.uid == uid || isStaff());
       allow update, delete: if false;
 
       match /pushTokens/{tokenId} {
@@ -124,7 +135,7 @@ service cloud.firestore {
     }
 
     match /classes/{classId} {
-      allow read: if isAssistant()
+      allow read: if isStaff()
         || (isPraktikan() && isEnrolled(classId, request.auth.uid));
       allow create: if isAssistant() && validClass(request.resource.data);
       allow update: if isAssistant()
@@ -135,8 +146,12 @@ service cloud.firestore {
     }
 
     match /schedules/{scheduleId} {
-      allow read: if isAssistant()
-        || (isPraktikan() && isEnrolled(resource.data.classId, request.auth.uid));
+      allow read: if isStaff()
+        || (isPraktikan() && (
+          isEnrolled(resource.data.classId, request.auth.uid)
+          || (resource.data.labGroupId is string
+            && exists(/databases/$(database)/documents/labMembers/$(resource.data.labGroupId + '_' + request.auth.uid)))
+        ));
       allow create: if validSchedule(request.resource.data)
         && ownsClassAfter(request.resource.data.classId);
       allow update: if ownsSchedule(scheduleId)
@@ -146,23 +161,125 @@ service cloud.firestore {
     }
 
     // Koordinat dan radius presensi laboratorium. Dibaca semua pengguna yang
-    // login, hanya asisten yang boleh mengubah.
+    // login, hanya aslab yang boleh mengubah.
     match /laboratories/{laboratoryId} {
       allow read: if isKnownUser();
-      allow create, update: if isAssistant()
+      allow create, update: if isAslab()
         && request.resource.data.keys().hasAll([
           'name', 'latitude', 'longitude', 'radius'
         ])
         && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
         && request.resource.data.latitude is number
+        && request.resource.data.latitude >= -90
+        && request.resource.data.latitude <= 90
         && request.resource.data.longitude is number
+        && request.resource.data.longitude >= -180
+        && request.resource.data.longitude <= 180
         && request.resource.data.radius is number
-        && request.resource.data.radius > 0;
-      allow delete: if isAssistant();
+        && request.resource.data.radius >= 5
+        && request.resource.data.radius <= 1000;
+      allow delete: if isAslab();
+    }
+
+    // Katalog mata kuliah untuk pilihan dropdown lab kelas. Hanya aslab yang
+    // boleh mengubah;
+    match /courses/{courseId} {
+      allow read: if isKnownUser();
+      allow create, update: if isAslab()
+        && request.resource.data.keys().hasAll(['name'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0;
+      allow delete: if isAslab();
+    }
+
+    // Laboratorium di dalam sebuah kelas.
+    match /labGroups/{labGroupId} {
+      allow read: if isKnownUser();
+      allow create, update: if isAslab()
+        && request.resource.data.keys().hasAll(['course', 'className', 'name'])
+        && request.resource.data.course is string
+        && request.resource.data.className is string
+        && request.resource.data.name is string
+        && request.resource.data.course.size() > 0
+        && request.resource.data.className.size() > 0
+        && request.resource.data.name.size() > 0
+        && (!('gracePeriodMinutes' in request.resource.data)
+          || (request.resource.data.gracePeriodMinutes is number
+            && request.resource.data.gracePeriodMinutes >= 0
+            && request.resource.data.gracePeriodMinutes <= 120));
+      allow delete: if isAslab();
+    }
+
+    // Anggota (praktikan/asprak) sebuah lab kelas
+    match /labMembers/{labMemberId} {
+      allow read: if isStaff()
+        || (isPraktikan() && (
+          resource.data.userId == request.auth.uid
+          || resource.data.identityNumber == get(userPath(request.auth.uid)).data.identityNumber
+        ));
+      allow create, update: if isAslab()
+        && request.resource.data.keys().hasAll([
+          'labGroupId', 'userId', 'course', 'name', 'identityNumber'
+        ])
+        && request.resource.data.labGroupId is string
+        && request.resource.data.userId is string
+        && request.resource.data.course is string
+        && request.resource.data.name is string
+        && request.resource.data.identityNumber is string
+        && (!('role' in request.resource.data)
+          || request.resource.data.role in ['praktikan', 'asprak']);
+      allow delete: if isAslab();
+    }
+
+    // Riwayat pemindahan anggota antar lab dalam satu mata kuliah.
+    match /labMemberMoves/{moveId} {
+      allow read: if isStaff();
+      allow create: if isAslab()
+        && request.resource.data.keys().hasAll([
+          'userId', 'course', 'fromLabGroupId', 'toLabGroupId', 'movedAt'
+        ])
+        && request.resource.data.userId is string
+        && request.resource.data.course is string
+        && request.resource.data.fromLabGroupId is string
+        && request.resource.data.toLabGroupId is string
+        && request.resource.data.movedAt is string
+        && request.resource.data.fromLabGroupId != request.resource.data.toLabGroupId;
+      allow update, delete: if false;
+    }
+
+    // Sesi bulk insert dan baris hasilnya. Baris berstatus menunggu
+    // sampai Aslab menerima/menolak/melengkapi per baris.
+    match /bulkImports/{importId} {
+      allow read: if isStaff();
+      allow create: if isAslab()
+        && request.resource.data.keys().hasAll([
+          'course', 'labGroupId', 'labName', 'className', 'kind', 'rowCount'
+        ])
+        && request.resource.data.course is string
+        && request.resource.data.labGroupId is string
+        && request.resource.data.labName is string
+        && request.resource.data.className is string
+        && request.resource.data.kind in ['praktikan', 'asprak']
+        && request.resource.data.rowCount is number;
+      allow delete: if isAslab();
+
+      match /rows/{rowId} {
+        allow read: if isStaff();
+        allow create: if isAslab()
+          && request.resource.data.keys().hasAll([
+            'lineNumber', 'name', 'identityNumber', 'status', 'errors'
+          ])
+          && request.resource.data.lineNumber is number
+          && request.resource.data.identityNumber is string
+          && request.resource.data.status in ['pending', 'accepted', 'denied', 'incomplete']
+          && request.resource.data.errors is list;
+        allow update, delete: if isAslab();
+      }
     }
 
     match /participants/{participantId} {
-      allow read: if isAssistant()
+      allow read: if isStaff()
         || (isPraktikan() && resource.data.userId == request.auth.uid);
       allow create: if isAssistant()
         && request.resource.data.keys().hasAll(['classId', 'userId'])
