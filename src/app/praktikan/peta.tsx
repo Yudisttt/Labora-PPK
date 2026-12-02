@@ -36,7 +36,7 @@ export default function PraktikanPetaScreen() {
   const [selectedLabId, setSelectedLabId] = useState<string | null>(null);
   const [activityTime, setActivityTime] = useState(() => Date.now());
 
-  // Subscribe to real-time laboratories from Firestore (SRS-09, SRS-15)
+  // Subscribe to real-time laboratories from Firestore 
   useEffect(() => {
     const unsubscribe = subscribeLaboratories(
       (labs) => {
@@ -62,7 +62,7 @@ export default function PraktikanPetaScreen() {
     return laboratories.find((l) => l.id === selectedLabId) || laboratories[0] || null;
   }, [laboratories, selectedLabId]);
 
-  // Real-time Practicum Activity for the selected lab (SRS-14, SRS-15)
+  // Real-time Practicum Activity for the selected lab
   const labActivity = useMemo(() => {
     if (!selectedLab) return null;
     return getLaboratoryActivity(selectedLab.name, schedules, sessions, new Date(activityTime));
@@ -120,7 +120,7 @@ export default function PraktikanPetaScreen() {
           />
         </View>
 
-        {/* Bottom Horizontal Lab Selector & Detail Info Card (SRS-13, SRS-14, SRS-15) */}
+        {/* Bottom Horizontal Lab Selector & Detail Info Card */}
         <View style={[styles.bottomDrawer, { paddingBottom: Math.max(insets.bottom, 16) + 70 }]}>
           {/* Horizontal Chips to switch selected laboratory */}
           <ScrollView
@@ -242,7 +242,7 @@ export default function PraktikanPetaScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F0E6D8',
+    backgroundColor: '#F6F3EC',
   },
   safeArea: {
     flex: 1,
@@ -263,7 +263,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#EDDFCD',
+    backgroundColor: '#EEF2E6',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -274,7 +274,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 16,
-    color: '#262D1B',
+    color: '#242B18',
   },
   headerSub: {
     fontSize: 11,
@@ -292,7 +292,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderTopWidth: 1.5,
-    borderColor: '#C5A880',
+    borderColor: '#E6E0D2',
     paddingTop: 12,
     paddingHorizontal: 16,
     gap: 10,
@@ -313,7 +313,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
-    backgroundColor: '#EDDFCD',
+    backgroundColor: '#EEF2E6',
     borderWidth: 1,
     borderColor: 'rgba(136, 144, 99, 0.3)',
   },
@@ -337,7 +337,7 @@ const styles = StyleSheet.create({
   },
   labNameText: {
     fontSize: 18,
-    color: '#262D1B',
+    color: '#242B18',
   },
   withinRadiusBadge: {
     backgroundColor: '#E8F5E9',
@@ -355,11 +355,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   activityBox: {
-    backgroundColor: '#FAF7F2',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     padding: 10,
     borderWidth: 1,
-    borderColor: '#EFE7DA',
+    borderColor: '#E6E0D2',
     gap: 4,
   },
   activityBoxHeader: {
@@ -369,14 +369,14 @@ const styles = StyleSheet.create({
   },
   activityTitle: {
     fontSize: 12,
-    color: '#655B49',
+    color: '#6A6E5C',
   },
   activityContent: {
     marginTop: 2,
   },
   emptyNotice: {
     fontSize: 12,
-    color: '#8A7E6C',
+    color: '#6A6E5C',
     fontStyle: 'italic',
   },
 });

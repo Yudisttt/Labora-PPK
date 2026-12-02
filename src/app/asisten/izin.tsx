@@ -141,8 +141,8 @@ export default function AsistenIzinScreen() {
                   style={[
                     styles.filterButton,
                     {
-                      backgroundColor: selected ? theme.primary : '#F7F1E7',
-                      borderColor: selected ? theme.primary : '#C8B995',
+                      backgroundColor: selected ? theme.primary : '#F6F3EC',
+                      borderColor: selected ? theme.primary : '#E6E0D2',
                     },
                   ]}
                 >
@@ -286,7 +286,7 @@ export default function AsistenIzinScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
+  screen: { flex: 1, backgroundColor: '#F6F3EC' },
   safeArea: { flex: 1 },
   content: {
     width: '100%',

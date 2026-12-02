@@ -35,7 +35,11 @@ export default function AuthScreen() {
   useEffect(() => {
     if (!loading && currentUser) {
       router.replace(
-        currentUser.role === 'asisten' ? '/asisten/jadwal' : '/praktikan/jadwal',
+        currentUser.role === 'aslab'
+          ? '/aslab/dashboard'
+          : currentUser.role === 'asisten'
+            ? '/asisten/jadwal'
+            : '/praktikan/jadwal',
       );
     }
   }, [currentUser, loading]);

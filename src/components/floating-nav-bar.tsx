@@ -4,8 +4,6 @@ import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
-import { useTheme } from '@/hooks/use-theme';
-
 export type TabItem = {
   key: string;
   label: string;
@@ -20,7 +18,6 @@ type FloatingNavBarProps = {
 };
 
 export function FloatingNavBar({ tabs }: FloatingNavBarProps) {
-  const theme = useTheme();
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
 
@@ -32,12 +29,12 @@ export function FloatingNavBar({ tabs }: FloatingNavBarProps) {
       style={[styles.floatingContainer, { bottom: bottomInset }]}>
       <BlurView
         intensity={56}
-        tint="light"
+        tint="dark"
         style={[
           styles.navBarShell,
           {
-            backgroundColor: 'rgba(255, 255, 255, 0.28)',
-            borderColor: 'rgba(255, 255, 255, 0.78)',
+            backgroundColor: '#1F2617',
+            borderColor: 'rgba(255, 255, 255, 0.08)',
           },
         ]}>
         <View style={styles.tabsRow}>
@@ -54,8 +51,8 @@ export function FloatingNavBar({ tabs }: FloatingNavBarProps) {
                     style={({ pressed }) => [
                       tab.onPress ? styles.backButton : styles.diamondButton,
                       {
-                        backgroundColor: theme.primary,
-                        borderColor: theme.glassBorderHighlight,
+                        backgroundColor: isActive ? '#354024' : '#788652',
+                        borderColor: '#F6F3EC',
                       },
                       pressed && styles.pressed,
                     ]}>
@@ -64,7 +61,7 @@ export function FloatingNavBar({ tabs }: FloatingNavBarProps) {
                       <Ionicons
                         name={tab.iconName}
                         size={22}
-                        color={theme.primaryText}
+                        color="#FFFFFF"
                       />
                     </View>
                   </Pressable>
@@ -86,13 +83,13 @@ export function FloatingNavBar({ tabs }: FloatingNavBarProps) {
                   <Ionicons
                     name={tab.iconName}
                     size={22}
-                    color={isActive ? theme.primary : '#9E9481'}
+                    color={isActive ? '#FFFFFF' : '#9EA592'}
                   />
                   {isActive && (
                     <View
                       style={[
                         styles.activeDot,
-                        { backgroundColor: theme.primary },
+                        { backgroundColor: '#889063' },
                       ]}
                     />
                   )}

@@ -237,7 +237,7 @@ export default function PresensiScreen() {
   }
 
   return (
-    <ThemedView style={[styles.screen, { backgroundImage: `linear-gradient(180deg, ${theme.glassInput} 0%, ${theme.background} 58%, #DCE2CB 100%)` }]}>
+    <ThemedView style={[styles.screen, { backgroundImage: 'linear-gradient(180deg, #F6F3EC 0%, #F6F3EC 58%, #EEF2E6 100%)' }]}>
       <SafeAreaView style={styles.screen} edges={['top']}>
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 100 }]}>
           <DashboardCapsule
@@ -469,7 +469,7 @@ export default function PresensiScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
+  screen: { flex: 1, backgroundColor: '#F6F3EC' },
   content: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: Spacing.three, gap: Spacing.three },
   activeSessionsSection: { gap: Spacing.two },
   activeSessionsHeading: { gap: Spacing.half, paddingHorizontal: Spacing.half },

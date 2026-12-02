@@ -40,7 +40,12 @@ export function RoleSwitcher() {
     }
   }
 
-  const roleText = currentUser.role === 'asisten' ? 'Asisten' : 'Praktikan';
+  const roleText =
+    currentUser.role === 'aslab'
+      ? 'Aslab'
+      : currentUser.role === 'asisten'
+        ? 'Asisten'
+        : 'Praktikan';
 
   return (
     <>

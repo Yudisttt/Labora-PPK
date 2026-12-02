@@ -22,6 +22,7 @@ import { FSM_UNDIP_LOCATION } from '@/constants/locations';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useApp } from '@/state/app-context';
+import { useAuth } from '@/state/auth-context';
 import { useUserLocation } from '@/hooks/use-user-location';
 import {
   subscribeLaboratories,
@@ -37,13 +38,16 @@ export default function AsistenPetaScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { schedules, sessions } = useApp();
+  const { currentUser } = useAuth();
   const { userLocation } = useUserLocation();
+  // Hanya aslab yang berwenang mengubah data laboratorium.
+  const canManageLaboratory = currentUser?.role === 'aslab';
 
-  // Firestore Laboratories state (SRS-09)
+  // Firestore Laboratories state
   const [laboratories, setLaboratories] = useState<Laboratory[]>([]);
   const [selectedLabId, setSelectedLabId] = useState<string | null>(null);
 
-  // Edit / Determine Location & Radius state (SRS-10)
+  // Edit / Determine Location & Radius state
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingLabId, setEditingLabId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
@@ -60,12 +64,15 @@ export default function AsistenPetaScreen() {
     setTimeout(() => setToastMessage(null), 3500);
   }
 
-  // Subscribe to real-time laboratories from Firestore (SRS-09, SRS-15)
+  // Subscribe to real-time laboratories from Firestore 
   useEffect(() => {
-    migrateAndSeedLaboratories().catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : 'Gagal memperbarui data laboratorium.';
-      Alert.alert('Gagal Memuat Laboratorium', message);
-    });
+    // Seed/migrasi menulis dokumen, jadi hanya dijalankan oleh aslab
+    if (canManageLaboratory) {
+      migrateAndSeedLaboratories().catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : 'Gagal memperbarui data laboratorium.';
+        Alert.alert('Gagal Memuat Laboratorium', message);
+      });
+    }
 
     const unsubscribe = subscribeLaboratories(
       (labs) => {
@@ -80,7 +87,7 @@ export default function AsistenPetaScreen() {
     );
 
     return () => unsubscribe();
-  }, []);
+  }, [canManageLaboratory]);
 
   useEffect(() => {
     const timer = setInterval(() => setActivityTime(Date.now()), 30_000);
@@ -91,7 +98,7 @@ export default function AsistenPetaScreen() {
     return laboratories.find((l) => l.id === selectedLabId) || laboratories[0] || null;
   }, [laboratories, selectedLabId]);
 
-  // Real-time Practicum Activity for the selected lab (SRS-14, SRS-15)
+  // Real-time Practicum Activity for the selected lab 
   const labActivity = useMemo(() => {
     if (!selectedLab) return null;
     return getLaboratoryActivity(selectedLab.name, schedules, sessions, new Date(activityTime));
@@ -113,7 +120,7 @@ export default function AsistenPetaScreen() {
     return distanceFromUser <= selectedLab.radius;
   }, [distanceFromUser, selectedLab]);
 
-  // Open Edit Modal for existing lab or new lab (SRS-10)
+  // Open Edit Modal for existing lab or new lab 
   function handleOpenEdit(lab?: Laboratory) {
     if (lab) {
       setEditingLabId(lab.id);
@@ -133,7 +140,7 @@ export default function AsistenPetaScreen() {
     setIsEditModalOpen(true);
   }
 
-  // Set coordinates from current device location (SRS-10)
+  // Set coordinates from current device location 
   function handleUseCurrentLocation() {
     if (userLocation) {
       setEditLat(String(userLocation.latitude));
@@ -144,7 +151,7 @@ export default function AsistenPetaScreen() {
     }
   }
 
-  // Handle Map Click to pick coordinates (SRS-10)
+  // Handle Map Click to pick coordinates 
   function handleMapClick(coords: { latitude: number; longitude: number }) {
     if (isEditModalOpen) {
       setEditLat(coords.latitude.toFixed(6));
@@ -162,7 +169,7 @@ export default function AsistenPetaScreen() {
     }
   }
 
-  // Save Laboratory to Firestore (SRS-09, SRS-10)
+  // Save Laboratory to Firestore 
   async function handleSaveLaboratory() {
     const name = editName.trim();
     const lat = parseFloat(editLat);
@@ -215,16 +222,18 @@ export default function AsistenPetaScreen() {
               onPress={() => router.canGoBack() ? router.back() : router.replace('/asisten/jadwal')}
             />
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Tambah Laboratorium"
-              onPress={() => handleOpenEdit()}
-              style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}>
-              <Ionicons name="add" size={18} color="#FFFFFF" />
-              <ThemedText type="smallBold" style={{ color: '#FFFFFF', fontSize: 12 }}>
-                Tambah Lab
-              </ThemedText>
-            </Pressable>
+            {canManageLaboratory ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Tambah Laboratorium"
+                onPress={() => handleOpenEdit()}
+                style={({ pressed }) => [styles.actionButton, pressed && styles.pressed]}>
+                <Ionicons name="add" size={18} color="#FFFFFF" />
+                <ThemedText type="smallBold" style={{ color: '#FFFFFF', fontSize: 12 }}>
+                  Tambah Lab
+                </ThemedText>
+              </Pressable>
+            ) : null}
           </View>
 
           <View style={styles.headerTitleGroup}>
@@ -247,7 +256,7 @@ export default function AsistenPetaScreen() {
           </View>
         ) : null}
 
-        {/* Live Map View (SRS-11, SRS-12, SRS-13) */}
+        {/* Live Map View */}
         <View style={styles.mapContainer}>
           <LaboratoryMapView
             laboratories={laboratories}
@@ -265,7 +274,7 @@ export default function AsistenPetaScreen() {
           />
         </View>
 
-        {/* Bottom Horizontal Lab Selector & Detail Info Card (SRS-13, SRS-14, SRS-15) */}
+        {/* Bottom Horizontal Lab Selector & Detail Info Card*/}
         <View style={[styles.bottomDrawer, { paddingBottom: Math.max(insets.bottom, 16) + 70 }]}>
           {/* Horizontal Chips to switch selected laboratory */}
           <ScrollView
@@ -293,7 +302,7 @@ export default function AsistenPetaScreen() {
             })}
           </ScrollView>
 
-          {/* Selected Laboratory Detail Card (SRS-13, SRS-14) */}
+          {/* Selected Laboratory Detail Card*/}
           {selectedLab ? (
             <View style={styles.labDetailCard}>
               {/* Header row */}
@@ -321,20 +330,22 @@ export default function AsistenPetaScreen() {
                   ) : null}
                 </View>
 
-                {/* Assistant Edit Button (SRS-10) */}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Ubah Lokasi & Radius"
-                  onPress={() => handleOpenEdit(selectedLab)}
-                  style={({ pressed }) => [styles.editLabBtn, pressed && styles.pressed]}>
-                  <Ionicons name="create-outline" size={16} color="#354024" />
-                  <ThemedText type="smallBold" style={{ color: '#354024', fontSize: 12 }}>
-                    Ubah
-                  </ThemedText>
-                </Pressable>
+                {/* Tombol ubah hanya untuk aslab*/}
+                {canManageLaboratory ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Ubah Lokasi & Radius"
+                    onPress={() => handleOpenEdit(selectedLab)}
+                    style={({ pressed }) => [styles.editLabBtn, pressed && styles.pressed]}>
+                    <Ionicons name="create-outline" size={16} color="#354024" />
+                    <ThemedText type="smallBold" style={{ color: '#354024', fontSize: 12 }}>
+                      Ubah
+                    </ThemedText>
+                  </Pressable>
+                ) : null}
               </View>
 
-              {/* Practicum Activity Section (SRS-14, SRS-15) */}
+              {/* Practicum Activity Section */}
               <View style={styles.activitySection}>
                 {/* 1. Praktikum Sedang Berlangsung */}
                 <View style={styles.activityBox}>
@@ -392,7 +403,7 @@ export default function AsistenPetaScreen() {
           ) : null}
         </View>
 
-        {/* Modal Tentukan Lokasi dan Radius Laboratorium (SRS-10) */}
+        {/* Modal Tentukan Lokasi dan Radius Laboratorium */}
         <Modal
           visible={isEditModalOpen}
           animationType="slide"
@@ -555,7 +566,7 @@ export default function AsistenPetaScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F0E6D8',
+    backgroundColor: '#F6F3EC',
   },
   safeArea: {
     flex: 1,
@@ -581,7 +592,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#EDDFCD',
+    backgroundColor: '#EEF2E6',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
@@ -592,7 +603,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 16,
-    color: '#262D1B',
+    color: '#242B18',
   },
   headerSub: {
     fontSize: 11,
@@ -648,7 +659,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderTopWidth: 1.5,
-    borderColor: '#C5A880',
+    borderColor: '#E6E0D2',
     paddingTop: 12,
     paddingHorizontal: 16,
     gap: 10,
@@ -669,7 +680,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
-    backgroundColor: '#EDDFCD',
+    backgroundColor: '#EEF2E6',
     borderWidth: 1,
     borderColor: 'rgba(136, 144, 99, 0.3)',
   },
@@ -693,7 +704,7 @@ const styles = StyleSheet.create({
   },
   labNameText: {
     fontSize: 18,
-    color: '#262D1B',
+    color: '#242B18',
   },
   withinRadiusBadge: {
     backgroundColor: '#E8F5E9',
@@ -714,7 +725,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 12,
-    backgroundColor: '#EDDFCD',
+    backgroundColor: '#EEF2E6',
     borderWidth: 1,
     borderColor: 'rgba(136, 144, 99, 0.3)',
   },
@@ -722,11 +733,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   activityBox: {
-    backgroundColor: '#FAF7F2',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     padding: 10,
     borderWidth: 1,
-    borderColor: '#EFE7DA',
+    borderColor: '#E6E0D2',
     gap: 4,
   },
   activityBoxHeader: {
@@ -736,14 +747,14 @@ const styles = StyleSheet.create({
   },
   activityTitle: {
     fontSize: 12,
-    color: '#655B49',
+    color: '#6A6E5C',
   },
   activityContent: {
     marginTop: 2,
   },
   emptyNotice: {
     fontSize: 12,
-    color: '#8A7E6C',
+    color: '#6A6E5C',
     fontStyle: 'italic',
   },
   modalOverlay: {
@@ -753,12 +764,12 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   modalContent: {
-    backgroundColor: '#FDFBF7',
+    backgroundColor: '#FFFFFF',
     borderRadius: 24,
     padding: 20,
     gap: 14,
     borderWidth: 1.5,
-    borderColor: '#C5A880',
+    borderColor: '#E6E0D2',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.25,
@@ -770,7 +781,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     borderBottomWidth: 1,
-    borderColor: '#EFE7DA',
+    borderColor: '#E6E0D2',
     paddingBottom: 10,
   },
   modalCloseBtn: {
@@ -780,33 +791,33 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   formInput: {
-    backgroundColor: '#F4ECE1',
+    backgroundColor: '#F6F3EC',
     borderWidth: 1,
-    borderColor: '#D8C7B0',
+    borderColor: '#E6E0D2',
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 8,
     fontSize: 14,
-    color: '#262D1B',
+    color: '#242B18',
   },
   useGpsButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#F0E6D8',
+    backgroundColor: '#F6F3EC',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#C5A880',
+    borderColor: '#E6E0D2',
   },
   presetChip: {
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 12,
-    backgroundColor: '#F4ECE1',
+    backgroundColor: '#F6F3EC',
     borderWidth: 1,
-    borderColor: '#D8C7B0',
+    borderColor: '#E6E0D2',
   },
   modalActionRow: {
     flexDirection: 'row',
@@ -818,7 +829,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 14,
-    backgroundColor: '#EFE7DA',
+    backgroundColor: '#E6E0D2',
   },
   modalSaveBtn: {
     paddingHorizontal: 18,
