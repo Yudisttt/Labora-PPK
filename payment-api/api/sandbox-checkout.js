@@ -108,7 +108,9 @@ export default async function handler(request, response) {
       updatedAt: FieldValue.serverTimestamp(),
     });
     return sendJson(response, 502, {
-      error: 'Midtrans Sandbox could not create the test checkout.',
+      error: midtransResponse.status === 401
+        ? 'Midtrans Sandbox rejected the Server Key (HTTP 401). Check that MIDTRANS_SERVER_KEY is the active Sandbox Server Key.'
+        : `Midtrans Sandbox could not create the test checkout (HTTP ${midtransResponse.status}).`,
     });
   }
 
