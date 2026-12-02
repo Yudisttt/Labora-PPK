@@ -1,0 +1,9 @@
+{
+  "name": "labora-payment-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Vercel API for Labora payment integration",
+  "scripts": {
+    "dev": "vercel dev"
+  }
+}
