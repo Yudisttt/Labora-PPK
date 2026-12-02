@@ -176,7 +176,7 @@ export default function PraktikanIzinScreen() {
               <View
                 style={[
                   styles.emptyState,
-                  { backgroundColor: '#F7F1E7', borderColor: '#C8B995' },
+                  { backgroundColor: '#F6F3EC', borderColor: '#E6E0D2' },
                 ]}
               >
                 <ThemedText type="smallBold">Belum ada pengajuan izin</ThemedText>
@@ -201,7 +201,7 @@ export default function PraktikanIzinScreen() {
                     <View
                       style={[
                         styles.requestCard,
-                        { backgroundColor: '#F7F1E7', borderColor: '#C8B995' },
+                        { backgroundColor: '#F6F3EC', borderColor: '#E6E0D2' },
                       ]}
                     >
                       <View style={styles.requestHeader}>
@@ -245,7 +245,7 @@ export default function PraktikanIzinScreen() {
                       <View
                         style={[
                           styles.detailBox,
-                          { backgroundColor: '#EDE4D5', borderColor: '#C8B995' },
+                          { backgroundColor: '#EDE8DC', borderColor: '#E6E0D2' },
                         ]}
                       >
                         <ThemedText type="smallBold">Alasan izin</ThemedText>
@@ -293,7 +293,7 @@ export default function PraktikanIzinScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
+  screen: { flex: 1, backgroundColor: '#F6F3EC' },
   safeArea: { flex: 1 },
   content: {
     width: '100%',

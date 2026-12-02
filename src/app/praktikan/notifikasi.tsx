@@ -88,7 +88,7 @@ export default function PraktikanNotifikasiScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
+  screen: { flex: 1, backgroundColor: '#F6F3EC' },
   safeArea: { flex: 1 },
   content: { gap: Spacing.three, padding: Spacing.three },
   title: { marginTop: Spacing.two },

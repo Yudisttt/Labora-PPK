@@ -120,7 +120,7 @@ export default function PraktikanJadwalScreen() {
   const { view } = useLocalSearchParams<{ view?: string }>();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { currentUser, schedules, sessions, getAttendanceForUser, getUser } = useApp();
+  const { currentUser, schedules, sessions, myLabGroups, getAttendanceForUser, getUser } = useApp();
   const [activeTab, setActiveTab] = useState<'jadwal' | 'riwayat'>('jadwal');
   const [dashboardFilter, setDashboardFilter] = useState<DashboardFilter>(null);
   const currentFilter: DashboardFilter = view === 'alpha' ? 'alpha' : dashboardFilter;
@@ -296,6 +296,29 @@ export default function PraktikanJadwalScreen() {
             })}
           </ScrollView> : null}
 
+          {myLabGroups.length > 0 ? (
+            <View style={styles.enrolledSection}>
+              <ThemedText type="smallBold" style={styles.enrolledHeading}>
+                Lab Terdaftar ({myLabGroups.length})
+              </ThemedText>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.enrolledRow}>
+                {myLabGroups.map((group) => (
+                  <View key={group.id} style={styles.enrolledCard}>
+                    <ThemedText type="smallBold" numberOfLines={1}>
+                      {group.course}
+                    </ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                      Kelas {group.className} · {group.name}
+                    </ThemedText>
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
+
           <DashboardTabs
             tabs={[
               { key: 'jadwal', label: 'Jadwal Praktikum', active: currentTab === 'jadwal', onPress: () => { router.setParams({ view: undefined }); setDashboardFilter(null); setActiveTab('jadwal'); } },
@@ -324,7 +347,7 @@ export default function PraktikanJadwalScreen() {
                 const laboratories = [...new Set(practicumEntries.map((schedule) => schedule.ruang))].join(', ');
 
                 return (
-                  <BlurView intensity={68} tint="light" style={[styles.historyCard, { backgroundColor: 'rgba(255,255,255,0.76)', borderColor: expanded ? '#FFFFFF' : 'rgba(255,255,255,0.96)' }]}>
+                  <BlurView intensity={68} tint="light" style={[styles.historyCard, { backgroundColor: '#EDE5D4', borderColor: expanded ? theme.primary : '#DDD2BC' }]}>
                     <Pressable
                       accessibilityRole="button"
                       accessibilityState={{ expanded }}
@@ -512,11 +535,24 @@ export default function PraktikanJadwalScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
+  screen: { flex: 1, backgroundColor: '#F6F3EC' },
   content: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: Spacing.three, paddingTop: 0, paddingBottom: Spacing.three, gap: Spacing.three },
   daySelector: { gap: Spacing.two, paddingVertical: Spacing.one, marginTop: -Spacing.two },
   dayChip: { width: 58, alignItems: 'center', gap: Spacing.half, paddingHorizontal: Spacing.one, paddingVertical: Spacing.two, borderWidth: 1, ...LEAF_SMALL, overflow: 'hidden' },
   dayChipSelected: { shadowColor: '#354024', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 4 },
+  enrolledSection: { gap: Spacing.one + 2 },
+  enrolledHeading: { color: '#242B18' },
+  enrolledRow: { gap: Spacing.two },
+  enrolledCard: {
+    minWidth: 165,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two + 2,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#DDD2BC',
+    backgroundColor: '#EDE5D4',
+    gap: 2,
+  },
   agendaGroup: { gap: Spacing.two },
   historyList: { gap: Spacing.three },
   historyCard: { padding: Spacing.three, borderWidth: 1, ...LEAF_CARD, gap: Spacing.one, overflow: 'hidden', shadowColor: '#354024', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.12, shadowRadius: 16, elevation: 4 },
