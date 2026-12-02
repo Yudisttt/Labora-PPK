@@ -351,9 +351,7 @@ function ScheduleDateCard({
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-  },
+  screen: { flex: 1, backgroundColor: '#F6F3EC' },
   safeArea: {
     flex: 1,
   },
@@ -379,7 +377,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderRadius: 26,
     gap: Spacing.two,
-    shadowColor: '#4C3D19',
+    shadowColor: '#242B18',
     shadowOffset: { width: 0, height: 5 },
     shadowOpacity: 0.08,
     shadowRadius: 12,
@@ -403,7 +401,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 14,
-    backgroundColor: '#F7F1E7',
+    backgroundColor: '#F6F3EC',
   },
   monthLabel: {
     flex: 1,
@@ -467,7 +465,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     padding: Spacing.three,
     gap: Spacing.three,
-    shadowColor: '#4C3D19',
+    shadowColor: '#242B18',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.07,
     shadowRadius: 10,
@@ -487,7 +485,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: Spacing.two,
     borderRadius: 16,
-    backgroundColor: '#F7F1E7',
+    backgroundColor: '#F6F3EC',
   },
   detailItem: {
     flex: 1,
@@ -496,7 +494,7 @@ const styles = StyleSheet.create({
   detailDivider: {
     width: 1,
     height: 30,
-    backgroundColor: '#C8B995',
+    backgroundColor: '#E6E0D2',
     marginHorizontal: Spacing.two,
   },
   pressed: {

@@ -57,6 +57,6 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F0E6D8',
+    backgroundColor: '#F6F3EC',
   },
 });
