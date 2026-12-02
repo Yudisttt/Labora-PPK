@@ -38,6 +38,8 @@ export type DashboardTab = {
 export function DashboardCapsule({
   title,
   subtitle,
+  badges = [],
+  headerNote,
   actions = [],
   stats,
   tone = 'default',
@@ -49,6 +51,8 @@ export function DashboardCapsule({
 }: {
   title: string;
   subtitle: string;
+  badges?: { icon: keyof typeof Ionicons.glyphMap; label: string }[];
+  headerNote?: string | null;
   actions?: DashboardAction[];
   stats?: DashboardStat[];
   tone?: 'default' | 'light' | 'pastel';
@@ -64,6 +68,13 @@ export function DashboardCapsule({
   const sweepHighlight = isPastel ? '#FFFFFF' : tone === 'light' ? '#ADB598' : '#919B6E';
   const headerTextColor = isPastel ? '#354024' : theme.primaryText;
   const { currentUser, schedules, sessions, attendance } = useApp();
+  const isStaff = currentUser != null && currentUser.role !== 'praktikan';
+  const roleHomeRoute =
+    currentUser?.role === 'aslab'
+      ? '/aslab/laboratorium'
+      : isStaff
+        ? '/asisten/jadwal'
+        : '/praktikan/jadwal';
   const assignedSchedules = currentUser?.role === 'asisten'
     ? schedules.filter((schedule) => schedule.assistantId === currentUser.id)
     : schedules;
@@ -86,17 +97,19 @@ export function DashboardCapsule({
     {
       label: 'Semua Jadwal',
       value: assignedSchedules.length,
-      onPress: () => router.navigate(currentUser?.role === 'asisten' ? '/asisten/jadwal' : '/praktikan/jadwal'),
+      onPress: () => router.navigate(roleHomeRoute as Parameters<typeof router.navigate>[0]),
     },
     {
       label: 'Sesi Dibuka',
       value: openSessionCount,
-      onPress: () => router.navigate(currentUser?.role === 'asisten' ? '/asisten/jadwal' : '/praktikan/presensi'),
+      onPress: () => router.navigate(
+        (isStaff ? '/asisten/jadwal' : '/praktikan/presensi') as Parameters<typeof router.navigate>[0],
+      ),
     },
     {
       label: 'Absensi',
       value: alphaCount,
-      onPress: () => currentUser?.role === 'asisten'
+      onPress: () => isStaff
         ? router.navigate('/asisten/riwayat-presensi')
         : router.navigate({ pathname: '/praktikan/jadwal', params: { view: 'alpha' } }),
     },
@@ -151,8 +164,8 @@ export function DashboardCapsule({
           style={[dashboardStyles.title, { color: headerTextColor }]}>
           {title}
         </ThemedText>
-          <ThemedText
-            style={[dashboardStyles.subtitle, { color: headerTextColor }]}>
+        <ThemedText
+          style={[dashboardStyles.subtitle, { color: headerTextColor }]}>
           {subtitle}
         </ThemedText>
       </View>
@@ -230,6 +243,50 @@ export function DashboardCapsule({
           ))}
         </View>
       ) : null}
+
+      {badges.length > 0 ? (
+        <View style={dashboardStyles.badgesRow}>
+          {badges.map((badge) => (
+            <View
+              key={badge.label}
+              style={[
+                dashboardStyles.badgePill,
+                {
+                  backgroundColor: isPastel
+                    ? 'rgba(53, 64, 36, 0.1)'
+                    : 'rgba(255, 255, 255, 0.22)',
+                  borderColor: isPastel
+                    ? 'rgba(53, 64, 36, 0.22)'
+                    : 'rgba(255, 255, 255, 0.42)',
+                },
+              ]}>
+              <Ionicons
+                name={badge.icon}
+                size={13}
+                color={isPastel ? headerTextColor : '#FFFFFF'}
+              />
+              <ThemedText
+                numberOfLines={1}
+                style={[
+                  dashboardStyles.badgeText,
+                  { color: isPastel ? headerTextColor : '#FFFFFF' },
+                ]}>
+                {badge.label}
+              </ThemedText>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {headerNote ? (
+        <ThemedText
+          style={[
+            dashboardStyles.headerNote,
+            { color: isPastel ? headerTextColor : 'rgba(255, 255, 255, 0.88)' },
+          ]}>
+          {headerNote}
+        </ThemedText>
+      ) : null}
       </View>
     </SweepingHeader>
   );
@@ -283,8 +340,8 @@ export function DashboardTabs({
       style={[
         dashboardStyles.tabs,
         {
-          backgroundColor: 'rgba(255, 255, 255, 0.12)',
-          borderColor: 'rgba(255, 255, 255, 0.64)',
+          backgroundColor: '#EDE8DC',
+          borderColor: '#E6E0D2',
           ...(Platform.OS === 'web'
             ? ({ backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' } as object)
             : {}),
@@ -300,7 +357,7 @@ export function DashboardTabs({
             dashboardStyles.tab,
             tab.active
               ? { backgroundColor: theme.primary }
-              : { backgroundColor: 'rgba(255, 255, 255, 0.12)' },
+              : { backgroundColor: 'transparent' },
             pressed && dashboardStyles.pressed,
           ]}>
           <ThemedText
@@ -310,7 +367,7 @@ export function DashboardTabs({
             minimumFontScale={0.7}
             ellipsizeMode="clip"
             style={{
-              color: tab.active ? theme.primaryText : theme.text,
+              color: tab.active ? '#FFFFFF' : '#242B18',
               textAlign: 'center',
               fontSize: 12,
               lineHeight: 16,
@@ -339,8 +396,8 @@ export function DashboardCard({
       style={[
         dashboardStyles.card,
         {
-          backgroundColor: '#FAF7F2',
-          borderColor: highlighted ? theme.primary : 'rgba(255, 255, 255, 0.9)',
+          backgroundColor: '#FFFFFF',
+          borderColor: highlighted ? theme.primary : '#E6E0D2',
         },
         highlighted && dashboardStyles.highlighted,
         style,
@@ -403,6 +460,33 @@ const dashboardStyles = StyleSheet.create({
     fontFamily: Fonts.regular,
     fontSize: 13,
     lineHeight: 20,
+  },
+  badgesRow: {
+    flexDirection: 'row',
+    gap: Spacing.two,
+    marginTop: 2,
+  },
+  badgePill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  badgeText: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  headerNote: {
+    fontFamily: Fonts.regular,
+    fontSize: 11,
+    lineHeight: 15,
+    textAlign: 'center',
   },
   actions: {
     flexDirection: 'row',

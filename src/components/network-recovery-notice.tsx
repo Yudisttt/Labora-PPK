@@ -29,7 +29,7 @@ export function NetworkRecoveryNotice() {
         <View style={styles.copy}>
           <Ionicons name="cloud-offline-outline" size={20} color={theme.danger} />
           <View style={styles.text}>
-            <ThemedText type="smallBold" style={{ color: theme.danger }}>Koneksi terganggu</ThemedText>
+            <ThemedText type="smallBold" style={{ color: theme.danger }}>Sinkronisasi bermasalah</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">{dataSyncError}</ThemedText>
           </View>
         </View>
