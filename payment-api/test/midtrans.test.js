@@ -6,6 +6,7 @@ import {
   mapMidtransStatus,
   verifyNotificationSignature,
 } from '../lib/midtrans.js';
+import { resolveSandboxIdentity } from '../lib/sandbox-auth.js';
 
 test('verifies a valid Midtrans notification signature', () => {
   const serverKey = 'sandbox-server-key-for-test';
@@ -57,4 +58,28 @@ test('maps Midtrans states to sandbox payment states', () => {
   assert.equal(mapMidtransStatus({ transaction_status: 'expire' }), 'failed');
   assert.equal(mapMidtransStatus({ transaction_status: 'refund' }), 'refunded');
   assert.equal(mapMidtransStatus({ transaction_status: 'challenge' }), null);
+});
+
+test('manual sandbox token is isolated from Firebase user identities', async () => {
+  const previousToken = process.env.PAYMENT_SANDBOX_TEST_TOKEN;
+  process.env.PAYMENT_SANDBOX_TEST_TOKEN = 'manual-test-token-for-unit-tests-123456';
+
+  try {
+    const identity = await resolveSandboxIdentity({
+      headers: {
+        authorization: 'Bearer manual-test-token-for-unit-tests-123456',
+      },
+    });
+
+    assert.deepEqual(identity, {
+      userId: 'sandbox-test-user',
+      isManualTest: true,
+    });
+  } finally {
+    if (previousToken === undefined) {
+      delete process.env.PAYMENT_SANDBOX_TEST_TOKEN;
+    } else {
+      process.env.PAYMENT_SANDBOX_TEST_TOKEN = previousToken;
+    }
+  }
 });

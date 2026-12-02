@@ -7,13 +7,92 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { openMidtransCheckout } from '@/services/payment-checkout';
+import {
+  createSandboxCheckout,
+  listSandboxPaymentTransactions,
+  type SandboxPaymentTransaction,
+} from '@/services/payment-sandbox';
+import { getFirebaseAuth } from '@/services/firebase';
 
 type PaymentView = 'bills' | 'history';
+
+function getSandboxStatusLabel(status: SandboxPaymentTransaction['status']) {
+  switch (status) {
+    case 'initiating':
+      return 'Menyiapkan pembayaran';
+    case 'pending':
+      return 'Menunggu pembayaran';
+    case 'success':
+      return 'Berhasil';
+    case 'failed':
+      return 'Gagal';
+    case 'refunded':
+      return 'Dikembalikan';
+  }
+}
 
 export default function PraktikanPembayaranScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const [activeView, setActiveView] = useState<PaymentView>('bills');
+  const [sandboxBusy, setSandboxBusy] = useState(false);
+  const [sandboxMessage, setSandboxMessage] = useState<string | null>(null);
+  const [sandboxTransactions, setSandboxTransactions] = useState<
+    SandboxPaymentTransaction[]
+  >([]);
+
+  async function getFirebaseIdToken() {
+    const firebaseUser = getFirebaseAuth().currentUser;
+    if (!firebaseUser) {
+      throw new Error('Sesi login tidak ditemukan. Silakan login ulang.');
+    }
+    return firebaseUser.getIdToken();
+  }
+
+  async function handleSandboxCheckout() {
+    setSandboxBusy(true);
+    setSandboxMessage(null);
+    try {
+      const idToken = await getFirebaseIdToken();
+      const checkout = await createSandboxCheckout(idToken);
+      setSandboxMessage(
+        'Checkout Sandbox dibuka. Setelah selesai, kembali ke sini dan perbarui status uji.',
+      );
+      await openMidtransCheckout(checkout.redirectUrl);
+    } catch (error) {
+      setSandboxMessage(
+        error instanceof Error
+          ? error.message
+          : 'Checkout Sandbox gagal dibuat.',
+      );
+    } finally {
+      setSandboxBusy(false);
+    }
+  }
+
+  async function handleRefreshSandboxTransactions() {
+    setSandboxBusy(true);
+    setSandboxMessage(null);
+    try {
+      const idToken = await getFirebaseIdToken();
+      const transactions = await listSandboxPaymentTransactions(idToken);
+      setSandboxTransactions(transactions);
+      setSandboxMessage(
+        transactions.length > 0
+          ? 'Status transaksi uji diperbarui.'
+          : 'Belum ada transaksi uji untuk akun ini.',
+      );
+    } catch (error) {
+      setSandboxMessage(
+        error instanceof Error
+          ? error.message
+          : 'Status transaksi uji gagal dimuat.',
+      );
+    } finally {
+      setSandboxBusy(false);
+    }
+  }
 
   return (
     <ThemedView style={[styles.screen, { backgroundColor: theme.background }]}>
@@ -58,6 +137,82 @@ export default function PraktikanPembayaranScreen() {
             })}
           </View>
 
+          {__DEV__ && (
+            <View
+              style={[
+                styles.sandboxPanel,
+                {
+                  backgroundColor: theme.glassInput,
+                  borderColor: theme.border,
+                },
+              ]}>
+              <View style={styles.sandboxHeading}>
+                <Ionicons
+                  name="flask-outline"
+                  size={20}
+                  color={theme.primary}
+                />
+                <ThemedText type="subtitle">Uji pembayaran Sandbox</ThemedText>
+              </View>
+              <ThemedText type="small" themeColor="textSecondary">
+                Khusus development: membuat transaksi uji Rp10.000. Tidak
+                menggunakan atau mengubah tagihan praktikum.
+              </ThemedText>
+              <Pressable
+                accessibilityRole="button"
+                disabled={sandboxBusy}
+                onPress={() => void handleSandboxCheckout()}
+                style={[
+                  styles.sandboxButton,
+                  { backgroundColor: theme.primary },
+                  sandboxBusy && styles.disabledButton,
+                ]}>
+                <ThemedText
+                  type="smallBold"
+                  style={{ color: theme.primaryText }}>
+                  {sandboxBusy ? 'Memproses…' : 'Buka checkout Sandbox'}
+                </ThemedText>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={sandboxBusy}
+                onPress={() => void handleRefreshSandboxTransactions()}
+                style={[
+                  styles.sandboxRefresh,
+                  { borderColor: theme.border },
+                  sandboxBusy && styles.disabledButton,
+                ]}>
+                <ThemedText type="smallBold">
+                  Perbarui status transaksi uji
+                </ThemedText>
+              </Pressable>
+              {sandboxMessage && (
+                <ThemedText
+                  type="small"
+                  themeColor="textSecondary"
+                  accessibilityRole="text">
+                  {sandboxMessage}
+                </ThemedText>
+              )}
+              {sandboxTransactions.map((transaction) => (
+                <View
+                  key={transaction.id}
+                  style={[
+                    styles.sandboxTransaction,
+                    { borderTopColor: theme.border },
+                  ]}>
+                  <ThemedText type="smallBold">
+                    {transaction.orderId}
+                  </ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Rp{transaction.amount.toLocaleString('id-ID')} ·{' '}
+                    {getSandboxStatusLabel(transaction.status)}
+                  </ThemedText>
+                </View>
+              ))}
+            </View>
+          )}
+
           <View style={[styles.notice, { backgroundColor: theme.glassInput, borderColor: theme.border }]}>
             <View style={[styles.icon, { backgroundColor: theme.successSoft }]}>
               <Ionicons
@@ -92,6 +247,39 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   content: { gap: Spacing.three, padding: Spacing.three },
   heading: { gap: Spacing.one, paddingTop: Spacing.two },
+  sandboxPanel: {
+    gap: Spacing.two,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 20,
+    padding: Spacing.three,
+    marginTop: Spacing.two,
+  },
+  sandboxHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  sandboxButton: {
+    minHeight: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 14,
+    paddingHorizontal: Spacing.three,
+  },
+  sandboxRefresh: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 14,
+    paddingHorizontal: Spacing.three,
+  },
+  disabledButton: { opacity: 0.6 },
+  sandboxTransaction: {
+    gap: Spacing.one,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: Spacing.two,
+  },
   segment: {
     flexDirection: 'row',
     borderRadius: 18,

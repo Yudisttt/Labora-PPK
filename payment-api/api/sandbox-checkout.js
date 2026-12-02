@@ -3,13 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 
 import { getDatabase } from '../lib/firebase.js';
-import { getTestToken, hasValidTestToken } from '../lib/sandbox-auth.js';
+import { resolveSandboxIdentity } from '../lib/sandbox-auth.js';
 
 const MIDTRANS_SNAP_SANDBOX_URL =
   'https://app.sandbox.midtrans.com/snap/v1/transactions';
 const MIDTRANS_CHECKOUT_HOST = 'app.sandbox.midtrans.com';
 const TEST_AMOUNT_IDR = 10_000;
-const TEST_USER_ID = 'sandbox-test-user';
 
 function sendJson(response, statusCode, body) {
   response.setHeader('Cache-Control', 'no-store');
@@ -23,14 +22,14 @@ export default async function handler(request, response) {
   }
 
   const serverKey = process.env.MIDTRANS_SERVER_KEY?.trim();
-  const testToken = getTestToken();
-  if (!serverKey || !testToken) {
+  if (!serverKey) {
     return sendJson(response, 503, {
       error: 'Sandbox checkout is not configured.',
     });
   }
 
-  if (!hasValidTestToken(request, testToken)) {
+  const identity = await resolveSandboxIdentity(request);
+  if (!identity) {
     return sendJson(response, 401, { error: 'Unauthorized.' });
   }
 
@@ -50,7 +49,7 @@ export default async function handler(request, response) {
   try {
     const batch = db.batch();
     batch.create(billRef, {
-      userId: TEST_USER_ID,
+      userId: identity.userId,
       amount: TEST_AMOUNT_IDR,
       currency: 'IDR',
       status: 'unpaid',
@@ -59,7 +58,7 @@ export default async function handler(request, response) {
     });
     batch.create(transactionRef, {
       billId: orderId,
-      userId: TEST_USER_ID,
+      userId: identity.userId,
       orderId,
       amount: TEST_AMOUNT_IDR,
       currency: 'IDR',

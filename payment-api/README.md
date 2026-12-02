@@ -19,9 +19,10 @@ application.
   It requires the same bearer test token as the checkout endpoint.
 
 This experiment writes only to `sandboxBills` and `sandboxTransactions`. It
-does not read or write the app's real bills, does not use Andika's schema, and
-does not send payment notifications. Do not connect these test endpoints to the
-mobile app.
+does not read or write the app's real bills and does not use Andika's schema.
+The checkout and transaction endpoints accept either the manual test bearer
+token or a verified Firebase ID token. In the app, use Firebase ID tokens; never
+put the manual test token in the mobile app.
 
 Configure these Vercel Environment Variables before testing:
 
@@ -32,8 +33,7 @@ Configure these Vercel Environment Variables before testing:
   this test needs.
 
 Keep all these variables in Vercel only. Do not commit them or include them in
-the mobile app. The test endpoint is protected by its bearer token; that token
-is for manual testing only and must never be placed in the mobile app. This
+the mobile app. The manual bearer token is for browser/manual testing only. This
 endpoint always calls the Midtrans Sandbox host; it has no production mode.
 
 Call the endpoint with `POST /api/sandbox-checkout` and
@@ -43,9 +43,14 @@ the Midtrans Sandbox notification URL as
 `https://<your-vercel-domain>/api/webhook`. Check the transaction status with
 `GET /api/sandbox-transactions` using the same bearer token.
 
-For a browser-based manual test, open `https://<your-vercel-domain>/api/sandbox-checkout-page`,
-enter the test bearer token in the password field, and submit. The page does
-not save the token in browser storage.
+For a browser-based manual test, open
+`https://<your-vercel-domain>/api/sandbox-checkout-page`, enter the test bearer
+token in the password field, and submit. The page does not save the token in
+browser storage.
+
+The mobile payment screen also has a development-only Sandbox panel. It uses the
+signed-in Firebase user's ID token and can list only that user's isolated test
+transactions. This panel is not included in production app builds.
 
 ## Local development
 

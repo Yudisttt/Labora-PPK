@@ -1,6 +1,6 @@
 // Lists isolated sandbox records only; not the app's payment history.
 import { getDatabase } from '../lib/firebase.js';
-import { getTestToken, hasValidTestToken } from '../lib/sandbox-auth.js';
+import { resolveSandboxIdentity } from '../lib/sandbox-auth.js';
 
 function sendJson(response, statusCode, body) {
   response.setHeader('Cache-Control', 'no-store');
@@ -13,27 +13,31 @@ export default async function handler(request, response) {
     return sendJson(response, 405, { error: 'Method not allowed.' });
   }
 
-  const testToken = getTestToken();
-  if (!testToken) {
-    return sendJson(response, 503, {
-      error: 'Sandbox checkout is not configured.',
-    });
-  }
-  if (!hasValidTestToken(request, testToken)) {
+  const identity = await resolveSandboxIdentity(request);
+  if (!identity) {
     return sendJson(response, 401, { error: 'Unauthorized.' });
   }
 
   try {
-    const snapshot = await getDatabase()
-      .collection('sandboxTransactions')
-      .orderBy('createdAt', 'desc')
-      .limit(25)
-      .get();
+    const transactions = getDatabase().collection('sandboxTransactions');
+    const snapshot = identity.isManualTest
+      ? await transactions.orderBy('createdAt', 'desc').limit(25).get()
+      : await transactions.where('userId', '==', identity.userId).get();
+    const documents = [...snapshot.docs];
+    if (!identity.isManualTest) {
+      documents.sort(
+        (left, right) =>
+          (right.data().createdAt?.toMillis?.() ?? 0) -
+          (left.data().createdAt?.toMillis?.() ?? 0),
+      );
+    }
 
     return sendJson(response, 200, {
-      transactions: snapshot.docs.map((document) => ({
+      transactions: documents.slice(0, 25).map((document) => ({
         id: document.id,
         ...document.data(),
+        createdAt: document.data().createdAt?.toDate?.().toISOString() ?? null,
+        updatedAt: document.data().updatedAt?.toDate?.().toISOString() ?? null,
       })),
     });
   } catch {
