@@ -25,13 +25,45 @@ export default async function handler(request, response) {
     });
   }
 
-  const notification = request.body;
+  let notification = request.body;
+  if (Buffer.isBuffer(notification)) {
+    notification = notification.toString('utf8');
+  }
+  if (typeof notification === 'string') {
+    try {
+      notification = JSON.parse(notification);
+    } catch {
+      console.warn('[payment-webhook] Rejected notification: invalid_json_body');
+      return sendJson(response, 400, { error: 'Invalid notification body.' });
+    }
+  }
+
   if (
     !notification ||
     typeof notification !== 'object' ||
-    Array.isArray(notification) ||
-    !verifyNotificationSignature(notification, serverKey)
+    Array.isArray(notification)
   ) {
+    console.warn('[payment-webhook] Rejected notification: body_not_object');
+    return sendJson(response, 400, { error: 'Invalid notification body.' });
+  }
+
+  const hasSignatureFields =
+    typeof notification.order_id === 'string' &&
+    typeof notification.status_code === 'string' &&
+    typeof notification.gross_amount === 'string' &&
+    typeof notification.signature_key === 'string';
+  if (!hasSignatureFields) {
+    console.warn('[payment-webhook] Rejected notification: signature_fields_invalid', {
+      orderIdType: typeof notification.order_id,
+      statusCodeType: typeof notification.status_code,
+      grossAmountType: typeof notification.gross_amount,
+      hasSignature: typeof notification.signature_key === 'string',
+    });
+    return sendJson(response, 401, { error: 'Invalid notification signature.' });
+  }
+
+  if (!verifyNotificationSignature(notification, serverKey)) {
+    console.warn('[payment-webhook] Rejected notification: signature_mismatch');
     return sendJson(response, 401, { error: 'Invalid notification signature.' });
   }
 
