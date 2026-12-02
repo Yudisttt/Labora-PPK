@@ -8,19 +8,48 @@ application.
 
 - `GET /api/health` returns a small status response to verify that the Vercel
   Function is reachable.
+- `POST /api/sandbox-checkout` creates a fixed-IDR-10,000 Sandbox bill and Midtrans
+  checkout. It requires a bearer test token.
+- `POST /api/webhook` accepts Midtrans notifications, validates the signature
+  and current Midtrans status, then updates the isolated test bill and
+  transaction.
+- `GET /api/sandbox-transactions` lists the 25 latest isolated test transactions.
+  It requires the same bearer test token as the checkout endpoint.
 
-This is only a deployment smoke test. It does not create payments, access
-Firestore, or receive Midtrans notifications.
+This experiment writes only to `sandboxBills` and `sandboxTransactions`. It
+does not read or write the app's real bills, does not use Andika's schema, and
+does not send payment notifications. Do not connect these test endpoints to the
+mobile app.
+
+Configure these Vercel Environment Variables before testing:
+
+- `MIDTRANS_SERVER_KEY`: a newly rotated **Sandbox** Server Key.
+- `PAYMENT_SANDBOX_TEST_TOKEN`: a random secret of at least 32 characters.
+- `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY`:
+  credentials for a Firebase service account with only the Firestore access
+  this test needs.
+
+Keep all these variables in Vercel only. Do not commit them or include them in
+the mobile app. The test endpoint is protected by its bearer token; that token
+is for manual testing only and must never be placed in the mobile app. This
+endpoint always calls the Midtrans Sandbox host; it has no production mode.
+
+Call the endpoint with `POST /api/sandbox-checkout` and
+`Authorization: Bearer <PAYMENT_SANDBOX_TEST_TOKEN>`. The response contains a
+test order ID, amount, Snap token, and validated Sandbox redirect URL. Configure
+the Midtrans Sandbox notification URL as
+`https://<your-vercel-domain>/api/webhook`. Check the transaction status with
+`GET /api/sandbox-transactions` using the same bearer token.
 
 ## Local development
 
 Install the Vercel CLI and run `vercel dev` from this directory. No environment
 variables are required for the health endpoint.
 
-## Before adding payment endpoints
+## Before implementing the real payment flow
 
-- Confirm the Firestore bill schema with the owner of the billing feature.
 - Store credentials only in Vercel Environment Variables; never commit them.
 - Rotate any Midtrans credential previously exposed.
-- Verify Midtrans notification signatures on the server before updating a
-  payment status.
+- Replace this isolated sandbox schema with the agreed bill schema; authenticate
+  practitioners, check bill ownership and trusted amounts, and verify Midtrans
+  notification signatures before updating real payment status.

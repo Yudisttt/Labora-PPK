@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import test from 'node:test';
+
+import {
+  mapMidtransStatus,
+  verifyNotificationSignature,
+} from '../lib/midtrans.js';
+
+test('verifies a valid Midtrans notification signature', () => {
+  const serverKey = 'sandbox-server-key-for-test';
+  const notification = {
+    order_id: 'labora-test-order',
+    status_code: '200',
+    gross_amount: '10000.00',
+  };
+  notification.signature_key = createHash('sha512')
+    .update(
+      `${notification.order_id}${notification.status_code}${notification.gross_amount}${serverKey}`,
+    )
+    .digest('hex');
+
+  assert.equal(verifyNotificationSignature(notification, serverKey), true);
+  assert.equal(verifyNotificationSignature(notification, 'wrong-key'), false);
+});
+
+test('rejects malformed notification signatures', () => {
+  assert.equal(
+    verifyNotificationSignature({
+      order_id: 'labora-test-order',
+      status_code: '200',
+      gross_amount: '10000.00',
+      signature_key: 'not-a-signature',
+    }, 'sandbox-server-key'),
+    false,
+  );
+});
+
+test('maps Midtrans states to sandbox payment states', () => {
+  assert.equal(
+    mapMidtransStatus({ status_code: '200', transaction_status: 'settlement' }),
+    'success',
+  );
+  assert.equal(
+    mapMidtransStatus({
+      status_code: '200',
+      transaction_status: 'capture',
+      fraud_status: 'accept',
+    }),
+    'success',
+  );
+  assert.equal(mapMidtransStatus({ transaction_status: 'pending' }), 'pending');
+  assert.equal(
+    mapMidtransStatus({ status_code: '201', transaction_status: 'settlement' }),
+    null,
+  );
+  assert.equal(mapMidtransStatus({ transaction_status: 'expire' }), 'failed');
+  assert.equal(mapMidtransStatus({ transaction_status: 'refund' }), 'refunded');
+  assert.equal(mapMidtransStatus({ transaction_status: 'challenge' }), null);
+});
