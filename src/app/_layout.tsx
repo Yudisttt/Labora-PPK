@@ -43,6 +43,7 @@ export default function RootLayout() {
               <Stack.Screen name="index" />
               <Stack.Screen name="praktikan" />
               <Stack.Screen name="asisten" />
+              <Stack.Screen name="aslab" />
             </Stack>
           </View>
         </AppProvider>
