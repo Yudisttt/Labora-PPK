@@ -45,7 +45,9 @@ const firebaseConfigurationError = getFirebaseConfigurationError();
 
 function parseProfile(uid: string, value: Record<string, unknown>): User | null {
   if (
-    (value.role !== 'praktikan' && value.role !== 'asisten') ||
+    (value.role !== 'praktikan' &&
+      value.role !== 'asisten' &&
+      value.role !== 'aslab') ||
     typeof value.name !== 'string' ||
     typeof value.identityNumber !== 'string' ||
     typeof value.program !== 'string'

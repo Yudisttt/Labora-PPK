@@ -5,6 +5,7 @@ import {
   onSnapshot,
   setDoc,
   deleteDoc,
+  writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
 
@@ -111,7 +112,6 @@ function normalizeLabName(name: string): string {
 }
 
 // Nama jadwal bisa ditulis "Laboratorium D", "Lab D", atau "Lab Komputer A".
-// Inti nama membuang awalan ruang agar keduanya bisa dibandingkan setara.
 function labCoreName(name: string): string {
   let core = normalizeLabName(name);
   const prefix = /^(laboratorium|ruang praktikum|ruang|lab)\s+/;
@@ -119,13 +119,6 @@ function labCoreName(name: string): string {
     core = core.replace(prefix, '');
   }
   return core;
-}
-
-function getDefaultLaboratories(): Laboratory[] {
-  return DEFAULT_LABORATORIES.map((lab, index) => ({
-    ...lab,
-    id: `default-lab-${index + 1}`,
-  }));
 }
 
 const LAB_CORE_ALIASES: Record<string, string[]> = {
@@ -156,11 +149,9 @@ export function resolveLaboratoryForRoom(
 
 export async function fetchLaboratories(): Promise<Laboratory[]> {
   const snapshot = await getDocs(collection(getFirebaseDb(), 'laboratories'));
-  const labs = snapshot.docs
+  return snapshot.docs
     .map((item) => parseLaboratory(item.id, item.data()))
     .filter((item): item is Laboratory => item !== null);
-
-  return labs.length > 0 ? labs : getDefaultLaboratories();
 }
 
 export function subscribeLaboratories(
@@ -173,11 +164,6 @@ export function subscribeLaboratories(
   return onSnapshot(
     labsCollection,
     (snapshot) => {
-      if (snapshot.empty) {
-        callback(getDefaultLaboratories());
-        return;
-      }
-
       const labs: Laboratory[] = [];
       snapshot.forEach((docSnap) => {
         const parsed = parseLaboratory(docSnap.id, docSnap.data());
@@ -188,18 +174,12 @@ export function subscribeLaboratories(
         }
       });
 
-      if (labs.length === 0) {
-        console.warn('Tidak ada data laboratorium valid; lokasi default akan ditampilkan.');
-        callback(getDefaultLaboratories());
-        return;
-      }
-
       labs.sort((a, b) => a.name.localeCompare(b.name));
       callback(labs);
     },
     (error) => {
       console.warn('Gagal berlangganan data laboratorium:', error);
-      callback(getDefaultLaboratories());
+      callback([]);
       onError?.(error);
     },
   );
@@ -281,24 +261,35 @@ export async function migrateAndSeedLaboratories(): Promise<void> {
   }
 }
 
-export async function saveLaboratory(
-  data: {
-    name: string;
-    latitude: number;
-    longitude: number;
-    radius: number;
-    description?: string;
-  },
-  id?: string,
-): Promise<string> {
-  const db = getFirebaseDb();
-  const name = data.name.trim();
-  const latitude = Number(data.latitude);
-  const longitude = Number(data.longitude);
-  const radius = Number(data.radius);
+export type LaboratoryInput = {
+  name: string;
+  latitude: number;
+  longitude: number;
+  radius: number;
+  description?: string;
+};
+
+type ValidatedLaboratory = {
+  name: string;
+  latitude: number;
+  longitude: number;
+  radius: number;
+};
+
+export const MIN_LAB_RADIUS_METERS = 5;
+export const MAX_LAB_RADIUS_METERS = 1000;
+
+function validateLaboratoryInput(input: LaboratoryInput): ValidatedLaboratory {
+  const name = input.name.trim();
+  const latitude = Number(input.latitude);
+  const longitude = Number(input.longitude);
+  const radius = Number(input.radius);
+
+  if (!name) {
+    throw new Error('Nama laboratorium tidak boleh kosong.');
+  }
 
   if (
-    !name ||
     !Number.isFinite(latitude) ||
     latitude < -90 ||
     latitude > 90 ||
@@ -308,12 +299,46 @@ export async function saveLaboratory(
     !Number.isFinite(radius) ||
     radius <= 0
   ) {
-    throw new Error('Data laboratorium tidak valid.');
+    throw new Error(`Data laboratorium "${name}" tidak valid.`);
   }
 
-  const labId = id && !id.startsWith('default-lab-')
-    ? id
-    : `lab-${Date.now()}`;
+  if (radius < MIN_LAB_RADIUS_METERS || radius > MAX_LAB_RADIUS_METERS) {
+    throw new Error(
+      `Radius "${name}" harus antara ${MIN_LAB_RADIUS_METERS} dan ${MAX_LAB_RADIUS_METERS} meter.`,
+    );
+  }
+
+  return { name, latitude, longitude, radius };
+}
+
+async function getExistingLabNames(exceptId?: string): Promise<Set<string>> {
+  const snapshot = await getDocs(collection(getFirebaseDb(), 'laboratories'));
+  const names = new Set<string>();
+
+  snapshot.docs.forEach((item) => {
+    if (item.id === exceptId) return;
+    const value = item.data().name;
+    if (typeof value === 'string') {
+      names.add(normalizeLabName(value));
+    }
+  });
+
+  return names;
+}
+
+export async function saveLaboratory(
+  data: LaboratoryInput,
+  id?: string,
+): Promise<string> {
+  const db = getFirebaseDb();
+  const { name, latitude, longitude, radius } = validateLaboratoryInput(data);
+  const existingNames = await getExistingLabNames(id);
+
+  if (existingNames.has(normalizeLabName(name))) {
+    throw new Error('Nama laboratorium ini sudah dipakai. Gunakan nama lain.');
+  }
+
+  const labId = id ?? `lab-${Date.now()}`;
 
   const payload: Record<string, unknown> = {
     name,
@@ -327,8 +352,86 @@ export async function saveLaboratory(
     payload.description = data.description.trim();
   }
 
+  if (!id) {
+    payload.createdAt = new Date().toISOString();
+  }
+
   await setDoc(doc(db, 'laboratories', labId), payload, { merge: true });
   return labId;
+}
+
+/**
+ * Menambahkan beberapa laboratorium sekaligus.
+ */
+export async function createLaboratoriesBulk(
+  inputs: LaboratoryInput[],
+): Promise<string[]> {
+  if (inputs.length === 0) {
+    throw new Error('Belum ada baris laboratorium yang diisi.');
+  }
+
+  const db = getFirebaseDb();
+  const existingNames = await getExistingLabNames();
+  const seenNames = new Set<string>();
+  const now = new Date().toISOString();
+
+  const rows = inputs.map((input, index) => {
+    let validated: ValidatedLaboratory;
+
+    try {
+      validated = validateLaboratoryInput(input);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Data tidak valid.';
+      throw new Error(`Baris ${index + 1}: ${message}`);
+    }
+
+    const key = normalizeLabName(validated.name);
+
+    if (seenNames.has(key)) {
+      throw new Error(
+        `Baris ${index + 1}: nama "${validated.name}" ditulis lebih dari sekali.`,
+      );
+    }
+
+    if (existingNames.has(key)) {
+      throw new Error(
+        `Baris ${index + 1}: nama "${validated.name}" sudah dipakai laboratorium lain.`,
+      );
+    }
+
+    seenNames.add(key);
+
+    const payload: Record<string, unknown> = {
+      name: validated.name,
+      latitude: validated.latitude,
+      longitude: validated.longitude,
+      radius: validated.radius,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    if (input.description !== undefined) {
+      payload.description = input.description.trim();
+    }
+
+    return {
+      ref: doc(collection(db, 'laboratories')),
+      payload,
+    };
+  });
+
+  const batch = writeBatch(db);
+  rows.forEach(({ ref, payload }) => batch.set(ref, payload));
+  await batch.commit();
+
+  return rows.map(({ ref }) => ref.id);
+}
+
+/**
+ * Koleksi kosong berarti belum ada laboratorium.
+ */
+export async function ensureLaboratorySeed(): Promise<void> {
+  return migrateAndSeedLaboratories();
 }
 
 export async function deleteLaboratory(id: string): Promise<void> {
