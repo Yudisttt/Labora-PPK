@@ -10,6 +10,8 @@ application.
   Function is reachable.
 - `POST /api/sandbox-checkout` creates a fixed-IDR-10,000 Sandbox bill and Midtrans
   checkout. It requires a bearer test token.
+- `GET /api/sandbox-checkout-page` serves a small browser form for manually testing a
+  checkout without Postman or browser developer tools.
 - `POST /api/webhook` accepts Midtrans notifications, validates the signature
   and current Midtrans status, then updates the isolated test bill and
   transaction.
@@ -40,6 +42,10 @@ test order ID, amount, Snap token, and validated Sandbox redirect URL. Configure
 the Midtrans Sandbox notification URL as
 `https://<your-vercel-domain>/api/webhook`. Check the transaction status with
 `GET /api/sandbox-transactions` using the same bearer token.
+
+For a browser-based manual test, open `https://<your-vercel-domain>/api/sandbox-checkout-page`,
+enter the test bearer token in the password field, and submit. The page does
+not save the token in browser storage.
 
 ## Local development
 
