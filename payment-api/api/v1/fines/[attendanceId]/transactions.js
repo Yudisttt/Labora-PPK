@@ -24,11 +24,22 @@ async function authenticatePraktikan(request) {
   if (!token) return null;
 
   try {
-    const decoded = await getFirebaseAuth().verifyIdToken(token, true);
+    const decoded = await getFirebaseAuth().verifyIdToken(token);
     const user = await getDatabase().collection('users').doc(decoded.uid).get();
-    if (!user.exists || user.data()?.role !== 'praktikan') return null;
+    if (!user.exists || user.data()?.role !== 'praktikan') {
+      console.warn('[fine-checkout] Praktikan role check failed', {
+        uid: decoded.uid,
+        exists: user.exists,
+        role: user.exists ? user.data()?.role : null,
+      });
+      return null;
+    }
     return { uid: decoded.uid, email: decoded.email };
-  } catch {
+  } catch (error) {
+    console.error('[fine-checkout] Auth verification failed', {
+      code: error?.code ?? error?.name ?? 'unknown',
+      message: error instanceof Error ? error.message : 'unknown',
+    });
     return null;
   }
 }
@@ -44,7 +55,7 @@ async function callMidtrans(orderId, amount, attendanceId, email, serverKey) {
     body: JSON.stringify({
       transaction_details: { order_id: orderId, gross_amount: amount },
       item_details: [{
-        id: attendanceId,
+        id: attendanceId.slice(0, 50),
         price: amount,
         quantity: 1,
         name: 'Denda praktikum',

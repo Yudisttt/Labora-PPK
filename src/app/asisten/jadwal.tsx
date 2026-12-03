@@ -119,6 +119,7 @@ export default function AsistenJadwalScreen() {
 
   // Confirmation & Feedback States
   const [confirmAction, setConfirmAction] = useState<ConfirmActionState>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
   const [reportModalText, setReportModalText] = useState<string | null>(null);
   // Quick Stats
@@ -212,10 +213,19 @@ export default function AsistenJadwalScreen() {
   ]);
 
   // Session action handlers
+  function openConfirmModal(next: NonNullable<ConfirmActionState>) {
+    if (selectedSchedule) {
+      setSelectedSchedule(null);
+      setTimeout(() => {
+        setConfirmAction(next);
+      }, 180);
+      return;
+    }
+    setConfirmAction(next);
+  }
+
   function handleOpenSession(session: Session, schedule: Schedule) {
-    // Tutup modal detail agar hanya satu modal yang tampil
-    setSelectedSchedule(null);
-    setConfirmAction({
+    openConfirmModal({
       type: session.status === 'closed' ? 'reopen' : 'open',
       session,
       schedule,
@@ -223,9 +233,7 @@ export default function AsistenJadwalScreen() {
   }
 
   function handleCloseSession(session: Session, schedule: Schedule) {
-    // Tutup modal detail 
-    setSelectedSchedule(null);
-    setConfirmAction({
+    openConfirmModal({
       type: 'close',
       session,
       schedule,
@@ -244,9 +252,11 @@ export default function AsistenJadwalScreen() {
   }
 
   async function executeConfirmedAction() {
-    if (!confirmAction) return;
+    if (!confirmAction || confirmBusy) return;
 
     const { type, session, schedule } = confirmAction;
+    setConfirmBusy(true);
+    setConfirmAction(null);
 
     try {
       if (type === 'open' || type === 'reopen') {
@@ -265,7 +275,7 @@ export default function AsistenJadwalScreen() {
     } catch (error) {
       showToast(getSessionActionError(error, 'Gagal memperbarui sesi'));
     } finally {
-      setConfirmAction(null);
+      setConfirmBusy(false);
     }
   }
 
@@ -1872,6 +1882,7 @@ export default function AsistenJadwalScreen() {
                 <View style={styles.confirmActionsRow}>
                   <Pressable
                     accessibilityRole="button"
+                    disabled={confirmBusy}
                     onPress={() => setConfirmAction(null)}
                     style={({ pressed }) => [
                       styles.confirmCancelButton,
@@ -1879,13 +1890,14 @@ export default function AsistenJadwalScreen() {
                         backgroundColor: theme.background,
                         borderColor: theme.border,
                       },
-                      pressed && styles.pressed,
+                      (pressed || confirmBusy) && styles.pressed,
                     ]}>
                     <ThemedText type="smallBold">Batal</ThemedText>
                   </Pressable>
 
                   <Pressable
                     accessibilityRole="button"
+                    disabled={confirmBusy}
                     onPress={executeConfirmedAction}
                     style={({ pressed }) => [
                       styles.confirmOkButton,
@@ -1895,7 +1907,7 @@ export default function AsistenJadwalScreen() {
                             ? theme.danger
                             : theme.primary,
                       },
-                      pressed && styles.pressed,
+                      (pressed || confirmBusy) && styles.pressed,
                     ]}>
                     <ThemedText
                       type="smallBold"
