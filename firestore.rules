@@ -74,6 +74,16 @@ service cloud.firestore {
         );
     }
 
+    function ownsScheduleAfter(scheduleId) {
+      let path = /databases/$(database)/documents/schedules/$(scheduleId);
+      return isAssistant()
+        && existsAfter(path)
+        && (
+          getAfter(path).data.assistantId == request.auth.uid
+          || (('labGroupId' in getAfter(path).data) && isLabGroupAsprak(getAfter(path).data.labGroupId))
+        );
+    }
+
     function ownsScheduleForSession(session) {
       return session.scheduleId is string && ownsSchedule(session.scheduleId);
     }
@@ -403,7 +413,10 @@ service cloud.firestore {
       // Session status is public to signed-in app users; it contains no personal data.
       allow read: if isKnownUser();
       allow create: if (isAslab()
-          || (isAssistant() && ownsSchedule(request.resource.data.scheduleId)))
+          || (isAssistant() && (
+            ownsSchedule(request.resource.data.scheduleId)
+            || ownsScheduleAfter(request.resource.data.scheduleId)
+          )))
         && request.resource.data.keys().hasOnly([
           'scheduleId', 'status', 'openedAt', 'closedAt'
         ])
