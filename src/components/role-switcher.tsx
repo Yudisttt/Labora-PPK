@@ -68,17 +68,30 @@ export function RoleSwitcher() {
           </View>
         </View>
 
-        {/* Right: Sign out shortcut */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Keluar dari akun"
-          onPress={() => setVisible(true)}
-          style={({ pressed }) => [
-            styles.menuPillButton,
-            pressed && styles.pressed,
-          ]}>
-          <Ionicons name="log-out-outline" size={21} color="#FFFFFF" />
-        </Pressable>
+        <View style={styles.headerActions}>
+          {currentUser.role === 'praktikan' ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Pemberitahuan"
+              onPress={() => router.navigate('/praktikan/notifikasi')}
+              style={({ pressed }) => [
+                styles.menuPillButton,
+                pressed && styles.pressed,
+              ]}>
+              <Ionicons name="notifications-outline" size={21} color="#FFFFFF" />
+            </Pressable>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Keluar dari akun"
+            onPress={() => setVisible(true)}
+            style={({ pressed }) => [
+              styles.menuPillButton,
+              pressed && styles.pressed,
+            ]}>
+            <Ionicons name="log-out-outline" size={21} color="#FFFFFF" />
+          </Pressable>
+        </View>
       </View>
 
       <Modal
@@ -155,6 +168,12 @@ const styles = StyleSheet.create({
     gap: 12,
     flex: 1,
     minWidth: 0,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 0,
   },
   cloudIconBox: {
     width: 32,

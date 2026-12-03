@@ -129,6 +129,7 @@ export default function PraktikanJadwalScreen() {
   const [permissionRequests, setPermissionRequests] = useState<PermissionRequest[]>([]);
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [selectedSchedule, setSelectedSchedule] = useState<Schedule | null>(null);
+  const [enrolledLabsVisible, setEnrolledLabsVisible] = useState(false);
   const [calendarStartDate, setCalendarStartDate] = useState(() => {
     const today = new Date();
     return new Date(today.getFullYear(), today.getMonth(), today.getDate() - CALENDAR_INITIAL_INDEX);
@@ -284,8 +285,8 @@ export default function PraktikanJadwalScreen() {
                   accessibilityState={{ selected }}
                   onPress={() => setSelectedDate(date)}
                   style={[styles.dayChip, selected && styles.dayChipSelected, {
-                    backgroundColor: selected ? theme.primary : 'rgba(255, 255, 255, 0.14)',
-                    borderColor: selected ? 'rgba(255, 255, 255, 0.92)' : 'rgba(255, 255, 255, 0.52)',
+                    backgroundColor: selected ? theme.primary : 'rgba(248, 242, 228, 0.78)',
+                    borderColor: selected ? 'rgba(255, 255, 255, 0.92)' : 'rgba(213, 200, 171, 0.7)',
                     ...(Platform.OS === 'web' && !selected ? ({ backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)' } as object) : {}),
                   }]}>
                   <ThemedText type="smallBold" style={{ color: selected ? theme.primaryText : theme.primary }}>{shortDay}</ThemedText>
@@ -297,25 +298,32 @@ export default function PraktikanJadwalScreen() {
           </ScrollView> : null}
 
           {myLabGroups.length > 0 ? (
-            <View style={styles.enrolledSection}>
-              <ThemedText type="smallBold" style={styles.enrolledHeading}>
-                Lab Terdaftar ({myLabGroups.length})
-              </ThemedText>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.enrolledRow}>
-                {myLabGroups.map((group) => (
-                  <View key={group.id} style={styles.enrolledCard}>
-                    <ThemedText type="smallBold" numberOfLines={1}>
-                      {group.course}
-                    </ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-                      Kelas {group.className} · {group.name}
-                    </ThemedText>
-                  </View>
-                ))}
-              </ScrollView>
+            <View
+              style={[
+                styles.enrolledSection,
+                {
+                  backgroundColor: 'rgba(237, 229, 212, 0.82)',
+                  borderColor: '#DDD2BC',
+                },
+              ]}>
+              <View style={styles.enrolledHeader}>
+                <ThemedText type="smallBold" style={styles.enrolledHeading}>
+                  Lab Terdaftar ({myLabGroups.length})
+                </ThemedText>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Lihat detail ${myLabGroups.length} lab terdaftar`}
+                  onPress={() => setEnrolledLabsVisible(true)}
+                  style={({ pressed }) => [
+                    styles.enrolledDetailButton,
+                    { borderColor: theme.glassBorderHighlight },
+                    pressed && styles.pressed,
+                  ]}>
+                  <ThemedText type="smallBold" style={{ color: theme.primary }}>
+                    Lihat detail
+                  </ThemedText>
+                </Pressable>
+              </View>
             </View>
           ) : null}
 
@@ -488,6 +496,59 @@ export default function PraktikanJadwalScreen() {
             </View>
           ))}
         </ScrollView>
+        <Modal
+          visible={enrolledLabsVisible}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setEnrolledLabsVisible(false)}>
+          <View style={styles.modalBackdrop}>
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              accessibilityRole="button"
+              accessibilityLabel="Tutup detail lab terdaftar"
+              onPress={() => setEnrolledLabsVisible(false)}
+            />
+            <ThemedView
+              type="backgroundElement"
+              style={[
+                styles.enrolledLabsSheet,
+                {
+                  borderColor: theme.glassBorderHighlight,
+                  paddingBottom: insets.bottom + Spacing.three,
+                },
+              ]}>
+              <View style={styles.sheetHandle} />
+              <View style={styles.detailHeader}>
+                <View style={styles.historyTitleBlock}>
+                  <ThemedText type="title">Lab Terdaftar</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {myLabGroups.length} lab yang kamu ikuti
+                  </ThemedText>
+                </View>
+              </View>
+              <ScrollView
+                style={styles.enrolledLabScroll}
+                contentContainerStyle={styles.enrolledLabList}
+                showsVerticalScrollIndicator>
+                {myLabGroups.map((group) => (
+                  <View key={group.id} style={styles.enrolledCard}>
+                    <ThemedText type="smallBold">{group.course}</ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      Kelas {group.className} · {group.name}
+                    </ThemedText>
+                  </View>
+                ))}
+              </ScrollView>
+              <Pressable
+                onPress={() => setEnrolledLabsVisible(false)}
+                style={[styles.closeButton, { backgroundColor: theme.primary }]}>
+                <ThemedText type="smallBold" style={{ color: theme.primaryText }}>
+                  Tutup
+                </ThemedText>
+              </Pressable>
+            </ThemedView>
+          </View>
+        </Modal>
         <Modal visible={selectedSchedule !== null} transparent animationType="slide" onRequestClose={() => setSelectedSchedule(null)}>
           <View style={styles.modalBackdrop}>
             <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Tutup detail sesi" onPress={() => setSelectedSchedule(null)} />
@@ -537,14 +598,25 @@ export default function PraktikanJadwalScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F6F3EC' },
   content: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: Spacing.three, paddingTop: 0, paddingBottom: Spacing.three, gap: Spacing.three },
-  daySelector: { gap: Spacing.two, paddingVertical: Spacing.one, marginTop: -Spacing.two },
-  dayChip: { width: 58, alignItems: 'center', gap: Spacing.half, paddingHorizontal: Spacing.one, paddingVertical: Spacing.two, borderWidth: 1, ...LEAF_SMALL, overflow: 'hidden' },
+  daySelector: { gap: Spacing.two, paddingVertical: Spacing.one, marginTop: Spacing.one },
+  dayChip: { width: 58, alignItems: 'center', gap: Spacing.half, paddingHorizontal: Spacing.one, paddingVertical: Spacing.two, borderWidth: 1, ...LEAF_SMALL, shadowColor: '#354024', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.12, shadowRadius: 9, elevation: 3 },
   dayChipSelected: { shadowColor: '#354024', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 4 },
-  enrolledSection: { gap: Spacing.one + 2 },
+  enrolledSection: {
+    borderWidth: 1,
+    borderRadius: 18,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    shadowColor: '#354024',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    elevation: 3,
+  },
   enrolledHeading: { color: '#242B18' },
-  enrolledRow: { gap: Spacing.two },
+  enrolledHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
+  enrolledDetailButton: { borderWidth: 1, borderRadius: 999, paddingHorizontal: Spacing.two, paddingVertical: Spacing.one },
   enrolledCard: {
-    minWidth: 165,
+    width: '100%',
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two + 2,
     borderRadius: 16,
@@ -553,6 +625,21 @@ const styles = StyleSheet.create({
     backgroundColor: '#EDE5D4',
     gap: 2,
   },
+  enrolledLabsSheet: {
+    width: '100%',
+    maxWidth: 560,
+    height: '78%',
+    maxHeight: 620,
+    alignSelf: 'center',
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.two,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    borderWidth: 1,
+    gap: Spacing.two,
+  },
+  enrolledLabScroll: { flex: 1 },
+  enrolledLabList: { gap: Spacing.two, paddingBottom: Spacing.one },
   agendaGroup: { gap: Spacing.two },
   historyList: { gap: Spacing.three },
   historyCard: { padding: Spacing.three, borderWidth: 1, ...LEAF_CARD, gap: Spacing.one, overflow: 'hidden', shadowColor: '#354024', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.12, shadowRadius: 16, elevation: 4 },

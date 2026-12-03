@@ -13,7 +13,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { BackButton } from '@/components/back-button';
-
+import { PageHeaderCard } from '@/components/dashboard-ui';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { SessionStatusBadge } from '@/components/session-status-badge';
@@ -236,14 +236,10 @@ export default function AsistenPetaScreen() {
             ) : null}
           </View>
 
-          <View style={styles.headerTitleGroup}>
-            <ThemedText type="smallBold" style={styles.headerTitle}>
-              Peta Laboratorium
-            </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary" style={styles.headerSub}>
-              {laboratories.length} Laboratorium Terdaftar
-            </ThemedText>
-          </View>
+          <PageHeaderCard
+            title="Peta Laboratorium"
+            subtitle={`${laboratories.length} Laboratorium Terdaftar`}
+          />
         </View>
 
         {/* Feedback Toast */}
@@ -597,16 +593,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: 'rgba(136, 144, 99, 0.3)',
-  },
-  headerTitleGroup: {
-    gap: 2,
-  },
-  headerTitle: {
-    fontSize: 16,
-    color: '#242B18',
-  },
-  headerSub: {
-    fontSize: 11,
   },
   actionButton: {
     flexDirection: 'row',

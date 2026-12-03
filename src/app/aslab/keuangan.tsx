@@ -72,8 +72,12 @@ export default function AslabKeuanganScreen() {
           ]}
           showsVerticalScrollIndicator={false}>
           <AslabHeader
+            variant="page"
             title="Riwayat Keuangan"
             subtitle="Denda praktikum dan status pembayarannya"
+            onBack={() =>
+              router.canGoBack() ? router.back() : router.replace('/aslab/dashboard')
+            }
           />
 
           <View style={styles.summaryRow}>

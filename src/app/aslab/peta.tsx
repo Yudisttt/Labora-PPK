@@ -12,7 +12,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AslabTokens } from '@/components/aslab-ui';
+import { BackButton } from '@/components/back-button';
 import { LaboratoryMapView } from '@/components/laboratory-map-view';
+import { PageHeaderCard } from '@/components/dashboard-ui';
 import { ThemedText } from '@/components/themed-text';
 import { Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -190,25 +192,19 @@ export default function AslabPetaScreen() {
         <View
           pointerEvents="box-none"
           style={[styles.floatingTopBar, { top: Math.max(insets.top, 12) + 8 }]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Kembali"
+          <BackButton
+            accessibilityLabel="Kembali ke Manajemen Laboratorium"
             onPress={() =>
               router.canGoBack() ? router.back() : router.replace('/aslab/laboratorium')
             }
-            style={({ pressed }) => [
-              styles.floatingCircleBtn,
-              pressed && styles.pressed,
-            ]}>
-            <Ionicons name="chevron-back" size={20} color={AslabTokens.ink} />
-          </Pressable>
+          />
 
-          <View style={styles.floatingTitlePill}>
-            <Ionicons name="map" size={14} color={AslabTokens.primary} />
-            <ThemedText style={styles.floatingTitleText}>
-              Peta Lab · {laboratories.length} ruang
-            </ThemedText>
-          </View>
+          <PageHeaderCard
+            title="Peta Laboratorium"
+            subtitle={`${laboratories.length} ruang terdaftar`}
+            compact
+            style={{ flex: 1 }}
+          />
         </View>
 
         {toastMessage ? (
@@ -432,38 +428,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: Spacing.two,
     zIndex: 20,
-  },
-  floatingCircleBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: AslabTokens.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#1F2617',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.14,
-    shadowRadius: 10,
-    elevation: 5,
-  },
-  floatingTitlePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 999,
-    shadowColor: '#1F2617',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 10,
-    elevation: 5,
-  },
-  floatingTitleText: {
-    fontFamily: Fonts.bold,
-    fontSize: 12,
-    color: AslabTokens.ink,
   },
   floatingToast: {
     position: 'absolute',

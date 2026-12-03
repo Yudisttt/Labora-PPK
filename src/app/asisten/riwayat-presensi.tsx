@@ -104,10 +104,9 @@ export default function RiwayatPresensiScreen() {
       <SafeAreaView style={styles.screen} edges={['top']}>
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 110 }]}>
           <DashboardCapsule
-            style={{ paddingTop: Spacing.four }}
+            variant="page"
             title="Riwayat Presensi"
             subtitle="Daftar praktikan yang hadir pada sesi yang pernah dibuka."
-            tone="pastel"
             showGreeting={false}
             backAction={{ label: 'Kembali ke jadwal', onPress: () => router.canGoBack() ? router.back() : router.replace('/asisten/jadwal') }}
           />

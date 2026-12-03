@@ -70,6 +70,7 @@ export default function AsistenPresensiScreen() {
       <SafeAreaView style={styles.screen} edges={['top']}>
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 100 }]}>
           <DashboardCapsule
+            variant="page"
             title="QR Presensi"
             subtitle="Tampilkan QR ini agar praktikan dapat memindai dan mencatat kehadiran."
             showGreeting={false}

@@ -148,9 +148,9 @@ export default function PraktikanIzinScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <DashboardCapsule
+            variant="page"
             title="Perizinan"
             subtitle="Pantau status pengajuan izin praktikummu."
-            tone="light"
             stats={[
               { label: 'Sesi Tersedia', value: availableSessions.length },
               { label: 'Pengajuan Saya', value: requests.length },

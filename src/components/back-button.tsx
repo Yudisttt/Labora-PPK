@@ -1,8 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Platform, Pressable, StyleSheet, type ViewStyle } from 'react-native';
 
-import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 type BackButtonProps = {
@@ -12,10 +10,10 @@ type BackButtonProps = {
   style?: ViewStyle;
 };
 
-/** Pill back button placed at the top-left of screens. */
+/** Circular back button placed at the top-left of screens. */
 export function BackButton({
   label = 'Kembali',
-  accessibilityLabel = 'Kembali',
+  accessibilityLabel,
   onPress,
   style,
 }: BackButtonProps) {
@@ -24,13 +22,13 @@ export function BackButton({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={accessibilityLabel ?? label}
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
         {
-          backgroundColor: 'rgba(255, 255, 255, 0.52)',
-          borderColor: 'rgba(53, 64, 36, 0.22)',
+          backgroundColor: '#FFFFFF',
+          borderColor: 'rgba(53, 64, 36, 0.14)',
           ...(Platform.OS === 'web'
             ? ({ backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)' } as object)
             : {}),
@@ -38,24 +36,24 @@ export function BackButton({
         pressed && styles.pressed,
         style,
       ]}>
-      <Ionicons name="arrow-back" size={18} color={theme.primary} />
-      <ThemedText type="smallBold" style={{ color: theme.primary }}>
-        {label}
-      </ThemedText>
+      <Ionicons name="chevron-back" size={18} color={theme.primary} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   button: {
-    alignSelf: 'flex-start',
-    minHeight: 40,
-    flexDirection: 'row',
+    width: 40,
+    height: 40,
     alignItems: 'center',
-    gap: Spacing.one,
-    paddingHorizontal: Spacing.three,
+    justifyContent: 'center',
     borderRadius: 20,
     borderWidth: 1,
+    shadowColor: '#242B18',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    elevation: 3,
   },
   pressed: {
     opacity: 0.78,

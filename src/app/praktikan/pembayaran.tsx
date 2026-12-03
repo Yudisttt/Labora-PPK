@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { PageHeaderCard } from '@/components/dashboard-ui';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -333,12 +334,10 @@ export default function PraktikanPembayaranScreen() {
             styles.content,
             { paddingBottom: insets.bottom + 112 },
           ]}>
-          <View style={styles.heading}>
-            <ThemedText type="title">Pembayaran</ThemedText>
-            <ThemedText themeColor="textSecondary">
-              Tagihan denda dan riwayat transaksi praktikum.
-            </ThemedText>
-          </View>
+          <PageHeaderCard
+            title="Pembayaran"
+            subtitle="Tagihan denda dan riwayat transaksi praktikum."
+          />
 
           <View
             accessibilityRole="tablist"
@@ -530,7 +529,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   safeArea: { flex: 1 },
   content: { gap: Spacing.three, padding: Spacing.three },
-  heading: { gap: Spacing.one, paddingTop: Spacing.two },
   listHeading: {
     flexDirection: 'row',
     alignItems: 'center',

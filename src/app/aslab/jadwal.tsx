@@ -122,6 +122,7 @@ export default function AslabJadwalScreen() {
           ]}
           showsVerticalScrollIndicator={false}>
           <DashboardCapsule
+            variant="page"
             title="Jadwal Praktikum"
             subtitle="Sesi berlangsung & akan datang di lab kamu"
             showGreeting={false}

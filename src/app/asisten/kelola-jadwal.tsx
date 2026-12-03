@@ -106,6 +106,7 @@ export default function KelolaJadwalScreen() {
             { paddingBottom: insets.bottom + 110 },
           ]}>
           <DashboardCapsule
+            variant="page"
             title="Kelola Jadwal"
             subtitle="Pilih tanggal untuk melihat jadwal praktikum"
             showGreeting={false}

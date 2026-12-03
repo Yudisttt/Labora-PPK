@@ -11,10 +11,11 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { PageHeaderCard } from '@/components/dashboard-ui';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { PaginatedCards } from '@/components/paginated-cards';
-import { Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
   decidePermissionRequest,
@@ -132,24 +133,10 @@ export default function AsistenIzinScreen() {
             accessibilityLabel="Kembali ke jadwal"
             onPress={() => router.canGoBack() ? router.back() : router.replace('/asisten/jadwal')}
           />
-          <View
-            style={[
-              styles.pageIntro,
-              {
-                backgroundColor: theme.glassGreen,
-                backgroundImage: `linear-gradient(135deg, ${theme.moss} 0%, #40502C 88%)`,
-                borderColor: theme.glassBorderHighlight,
-                shadowColor: theme.primary,
-              },
-            ]}
-          >
-            <ThemedText style={[styles.pageIntroTitle, { color: theme.primaryText }]}>
-              Pemeriksaan Pengajuan Izin
-            </ThemedText>
-            <ThemedText style={[styles.pageIntroSubtitle, { color: theme.primaryText }]}>
-              Tinjau alasan dan hasil klasifikasi AI. Keputusan izin tetap ditentukan oleh asisten.
-            </ThemedText>
-          </View>
+          <PageHeaderCard
+            title="Pemeriksaan Pengajuan Izin"
+            subtitle="Tinjau alasan dan hasil klasifikasi AI. Keputusan izin tetap ditentukan oleh asisten."
+          />
           <View style={styles.filterRow}>
             <Pressable
               accessibilityRole="button"
@@ -394,32 +381,6 @@ const styles = StyleSheet.create({
     padding: Spacing.three,
     paddingBottom: 110,
     gap: Spacing.three,
-  },
-  pageIntro: {
-    minHeight: 112,
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.three,
-    gap: 6,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 56,
-    borderBottomLeftRadius: 56,
-    borderBottomRightRadius: 16,
-    borderWidth: 1.5,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.16,
-    shadowRadius: 18,
-    elevation: 5,
-  },
-  pageIntroTitle: {
-    fontFamily: Fonts.bold,
-    fontSize: 22,
-    lineHeight: 28,
-  },
-  pageIntroSubtitle: {
-    fontFamily: Fonts.regular,
-    fontSize: 13,
-    lineHeight: 20,
   },
   backButton: {
     width: 40,

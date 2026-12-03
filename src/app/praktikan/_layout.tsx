@@ -25,31 +25,16 @@ const praktikanTabs: TabItem[] = [
     isCenter: true,
   },
   {
-    key: 'notifikasi',
-    label: 'Pemberitahuan',
-    iconName: 'notifications-outline',
-    route: '/praktikan/notifikasi',
+    key: 'peta',
+    label: 'Peta Lab',
+    iconName: 'map-outline',
+    route: '/praktikan/peta',
   },
   {
-    key: 'lainnya',
-    label: 'Menu lainnya',
-    iconName: 'ellipsis-horizontal',
+    key: 'pembayaran',
+    label: 'Pembayaran',
+    iconName: 'wallet-outline',
     route: '/praktikan/pembayaran',
-    isMore: true,
-    menuItems: [
-      {
-        key: 'peta',
-        label: 'Peta Lab',
-        iconName: 'map-outline',
-        route: '/praktikan/peta',
-      },
-      {
-        key: 'pembayaran',
-        label: 'Pembayaran',
-        iconName: 'wallet-outline',
-        route: '/praktikan/pembayaran',
-      },
-    ],
   },
 ];
 
