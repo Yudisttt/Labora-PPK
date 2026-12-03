@@ -1,10 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router, usePathname } from 'expo-router';
+import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import {
   Alert,
   Modal,
-  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -13,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BackButton } from '@/components/back-button';
+import { FloatingNavBar, type TabItem } from '@/components/floating-nav-bar';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { PageHeaderCard } from '@/components/dashboard-ui';
@@ -34,16 +34,6 @@ export const AslabTokens = {
   navBarBg: '#1F2617',
   navBarTextMuted: '#9EA592',
 } as const;
-
-export type AslabNavItem = {
-  key: string;
-  label: string;
-  iconName: keyof typeof Ionicons.glyphMap;
-  activeIconName?: keyof typeof Ionicons.glyphMap;
-  route?: string;
-  isCenter?: boolean;
-  onPress?: () => void;
-};
 
 /** Modal profil & keluar akun aslab*/
 export function AslabAccountModal({
@@ -277,25 +267,21 @@ export function AslabHeader({
   );
 }
 
-/** Floating dark pill bottom navbar dengan tombol tengah melingkar sesuai referensi UI. */
+/** Aslab uses the shared glass navigation and keeps its account modal action. */
 export function AslabNavBar() {
-  const insets = useSafeAreaInsets();
-  const pathname = usePathname();
   const [accountOpen, setAccountOpen] = useState(false);
 
-  const items: AslabNavItem[] = [
+  const tabs: TabItem[] = [
     {
       key: 'dashboard',
       label: 'Beranda',
       iconName: 'home-outline',
-      activeIconName: 'home',
       route: '/aslab/dashboard',
     },
     {
       key: 'jadwal',
       label: 'Jadwal',
       iconName: 'calendar-outline',
-      activeIconName: 'calendar',
       route: '/aslab/jadwal',
     },
     {
@@ -309,98 +295,19 @@ export function AslabNavBar() {
       key: 'peta',
       label: 'Peta',
       iconName: 'map-outline',
-      activeIconName: 'map',
       route: '/aslab/peta',
     },
     {
       key: 'akun',
       label: 'Akun',
       iconName: 'person-outline',
-      activeIconName: 'person',
       onPress: () => setAccountOpen(true),
     },
   ];
 
-  const bottomInset = Math.max(insets.bottom, 14);
-
   return (
     <>
-      <View
-        pointerEvents="box-none"
-        style={[styles.navWrapper, { bottom: bottomInset }]}>
-        <View style={styles.navPill}>
-          {items.map((item) => {
-            const isActive = item.route ? pathname === item.route : false;
-
-            if (item.isCenter) {
-              return (
-                <View key={item.key} style={styles.centerSlot}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={item.label}
-                    onPress={() => {
-                      if (item.route) {
-                        router.navigate(
-                          item.route as Parameters<typeof router.navigate>[0],
-                        );
-                      }
-                    }}
-                    style={({ pressed }) => [
-                      styles.centerFab,
-                      isActive && styles.centerFabActive,
-                      pressed && styles.pressed,
-                    ]}>
-                    <Ionicons name={item.iconName} size={22} color="#FFFFFF" />
-                  </Pressable>
-                </View>
-              );
-            }
-
-            return (
-              <Pressable
-                key={item.key}
-                accessibilityRole="button"
-                accessibilityLabel={item.label}
-                onPress={() => {
-                  if (item.onPress) {
-                    item.onPress();
-                  } else if (item.route) {
-                    router.navigate(
-                      item.route as Parameters<typeof router.navigate>[0],
-                    );
-                  }
-                }}
-                style={({ pressed }) => [
-                  styles.navTab,
-                  pressed && styles.pressed,
-                ]}>
-                <Ionicons
-                  name={
-                    isActive && item.activeIconName
-                      ? item.activeIconName
-                      : item.iconName
-                  }
-                  size={20}
-                  color={isActive ? '#FFFFFF' : AslabTokens.navBarTextMuted}
-                />
-                <ThemedText
-                  numberOfLines={1}
-                  style={[
-                    styles.navLabel,
-                    {
-                      color: isActive ? '#FFFFFF' : AslabTokens.navBarTextMuted,
-                      fontFamily: isActive ? Fonts.semiBold : Fonts.regular,
-                    },
-                  ]}>
-                  {item.label}
-                </ThemedText>
-                {isActive ? <View style={styles.navActiveDot} /> : null}
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-
+      <FloatingNavBar tabs={tabs} />
       <AslabAccountModal
         visible={accountOpen}
         onClose={() => setAccountOpen(false)}
@@ -504,76 +411,6 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.06,
     shadowRadius: 8,
     elevation: 2,
-  },
-  navWrapper: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    alignItems: 'center',
-    zIndex: 9999,
-  },
-  navPill: {
-    width: '100%',
-    maxWidth: 400,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: AslabTokens.navBarBg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingHorizontal: 10,
-    shadowColor: '#151A0E',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.25,
-    shadowRadius: 18,
-    elevation: 12,
-    ...(Platform.OS === 'web'
-      ? ({ boxShadow: '0 10px 26px rgba(21, 26, 14, 0.28)' } as object)
-      : {}),
-  },
-  navTab: {
-    flex: 1,
-    height: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-    position: 'relative',
-  },
-  navLabel: {
-    fontSize: 10,
-    lineHeight: 13,
-  },
-  navActiveDot: {
-    position: 'absolute',
-    bottom: 2,
-    width: 4,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: AslabTokens.accent,
-  },
-  centerSlot: {
-    width: 64,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: -22,
-  },
-  centerFab: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: AslabTokens.accentBright,
-    borderWidth: 4,
-    borderColor: AslabTokens.canvas,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#1F2617',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 10,
-  },
-  centerFabActive: {
-    backgroundColor: AslabTokens.primary,
   },
   backdrop: {
     flex: 1,

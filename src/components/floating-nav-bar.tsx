@@ -1,22 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
-import { router, usePathname } from 'expo-router';
-import { StyleSheet, View, Pressable } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTheme } from '@/hooks/use-theme';
 import { Ionicons } from '@expo/vector-icons';
+import { router, usePathname } from 'expo-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
+  useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { useTheme } from '@/hooks/use-theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 
 export type TabItem = {
   key: string;
   label: string;
   iconName: keyof typeof Ionicons.glyphMap;
-  route: string;
+  route?: string;
+  /** Tidak lagi dibedakan secara visual; tab aktif selalu berada di lekukan. */
   isCenter?: boolean;
   onPress?: () => void;
 };
@@ -25,202 +28,219 @@ type FloatingNavBarProps = {
   tabs: TabItem[];
 };
 
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+
+const BAR_HEIGHT = 70;
+const OVERFLOW = 36; // ruang di atas bar untuk lingkaran yang menonjol
+const CORNER_RADIUS = 22;
+const NOTCH_DEPTH = 36;
+const NOTCH_HALF_WIDTH = 54;
+const NOTCH_SHOULDER = 28;
+const CIRCLE_SIZE = 56;
+const CIRCLE_CENTER_Y = OVERFLOW - 5;
+const TAB_GAP = 8;
+const BAR_COLOR = 'rgba(136, 144, 99, 0.28)';
+const BAR_STROKE = 'rgba(255, 255, 255, 0.68)';
+
+/** Path bar dengan lekukan setengah elips di sekitar `x`. Berjalan di UI thread. */
+function buildBarPath(width: number, x: number, depth: number) {
+  'worklet';
+  const h = BAR_HEIGHT;
+  const r = CORNER_RADIUS;
+  const d = NOTCH_DEPTH * depth;
+  const left = Math.min(NOTCH_HALF_WIDTH, Math.max(x - r, 0));
+  const right = Math.min(NOTCH_HALF_WIDTH, Math.max(width - r - x, 0));
+  const shoulderL = Math.min(NOTCH_SHOULDER, left * 0.5);
+  const shoulderR = Math.min(NOTCH_SHOULDER, right * 0.5);
+
+  return (
+    `M${r},0 L${x - left},0 ` +
+    `C${x - left + left * 0.45},0 ${x - shoulderL},${d} ${x},${d} ` +
+    `C${x + shoulderR},${d} ${x + right - right * 0.45},0 ${x + right},0 ` +
+    `L${width - r},0 Q${width},0 ${width},${r} ` +
+    `L${width},${h - r} Q${width},${h} ${width - r},${h} ` +
+    `L${r},${h} Q0,${h} 0,${h - r} L0,${r} Q0,0 ${r},0 Z`
+  );
+}
+
+function isRouteActive(pathname: string, route: string) {
+  return pathname === route || pathname.startsWith(`${route}/`);
+}
+
+type NavTabProps = {
+  tab: TabItem;
+  active: boolean;
+  inactiveColor: string;
+};
+
+function NavTab({ tab, active, inactiveColor }: NavTabProps) {
+  const iconVisibility = useSharedValue(active ? 0 : 1);
+
+  useEffect(() => {
+    iconVisibility.value = withTiming(active ? 0 : 1, { duration: 160 });
+  }, [active, iconVisibility]);
+
+  const iconStyle = useAnimatedStyle(() => ({
+    opacity: iconVisibility.value,
+    transform: [{ translateY: (1 - iconVisibility.value) * -8 }],
+  }));
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={tab.label}
+      accessibilityState={{ selected: active }}
+      onPress={
+        tab.onPress ??
+        (tab.route
+          ? () => router.navigate(tab.route as Parameters<typeof router.navigate>[0])
+          : undefined)
+      }
+      style={({ pressed }) => [styles.tab, pressed && styles.pressed]}>
+      <Animated.View style={iconStyle}>
+        <Ionicons
+          name={tab.iconName}
+          size={24}
+          color={inactiveColor}
+        />
+      </Animated.View>
+    </Pressable>
+  );
+}
+
 export function FloatingNavBar({ tabs }: FloatingNavBarProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
   const bottomInset = Math.max(insets.bottom, 16);
-  const [tabCenters, setTabCenters] = useState<number[]>([]);
+  const [width, setWidth] = useState(0);
+
   const activeIndex = tabs.findIndex(
-    (tab) => pathname === tab.route || pathname.startsWith(`${tab.route}/`),
+    (tab) => tab.route != null && isRouteActive(pathname, tab.route),
   );
   const activeTab = activeIndex >= 0 ? tabs[activeIndex] : undefined;
-  const activeCenter =
-    activeIndex >= 0 ? tabCenters[activeIndex] : undefined;
-  const indicatorX = useSharedValue(0);
-  const indicatorScaleX = useSharedValue(1);
-  const indicatorScaleY = useSharedValue(1);
-  const indicatorOpacity = useSharedValue(0);
-  const hasPositionedIndicator = useRef(false);
+
+  // Jarak horizontal agar tab pertama/terakhir tetap muat di dalam lekukan.
+  const horizontalPadding = useMemo(() => {
+    const n = tabs.length;
+    if (n <= 1 || width === 0) return 12;
+    const minFirstCenter = CORNER_RADIUS + NOTCH_HALF_WIDTH;
+    const availableWidth = width - TAB_GAP * (n - 1);
+    const padding = (minFirstCenter - availableWidth / (2 * n)) / (1 - 1 / n);
+    return Math.max(12, padding);
+  }, [tabs.length, width]);
+
+  const centers = useMemo(() => {
+    const contentWidth = width - horizontalPadding * 2 - TAB_GAP * (tabs.length - 1);
+    const tabWidth = contentWidth / tabs.length;
+    return tabs.map(
+      (_, index) =>
+        horizontalPadding + index * (tabWidth + TAB_GAP) + tabWidth / 2,
+    );
+  }, [horizontalPadding, tabs, width]);
+
+  const notchX = useSharedValue(0);
+  const depth = useSharedValue(0);
+  const pop = useSharedValue(1);
+  const positioned = useRef(false);
+  const lastIndex = useRef(-1);
+
+  const activeCenter = activeIndex >= 0 ? centers[activeIndex] : undefined;
 
   useEffect(() => {
-    if (activeIndex < 0) {
-      indicatorOpacity.value = withTiming(0, { duration: 120 });
+    if (width === 0) return;
+
+    if (activeCenter === undefined) {
+      depth.value = withTiming(0, { duration: 200 });
       return;
     }
 
-    if (activeCenter === undefined) return;
-
-    if (activeTab?.isCenter) {
-      indicatorX.value = activeCenter;
-      indicatorScaleX.value = 1;
-      indicatorScaleY.value = 1;
-      hasPositionedIndicator.current = true;
-      indicatorOpacity.value = withTiming(0, { duration: 120 });
+    if (!positioned.current) {
+      notchX.value = activeCenter;
+      depth.value = withTiming(1, { duration: 260 });
+      positioned.current = true;
+      lastIndex.current = activeIndex;
       return;
     }
 
-    if (!hasPositionedIndicator.current) {
-      indicatorX.value = activeCenter;
-      indicatorOpacity.value = withTiming(1, { duration: 140 });
-      hasPositionedIndicator.current = true;
-      return;
-    }
-
-    indicatorOpacity.value = withTiming(1, { duration: 90 });
-    indicatorX.value = withSpring(activeCenter, {
-      damping: 11,
-      stiffness: 160,
-      mass: 0.7,
+    notchX.value = withSpring(activeCenter, {
+      damping: 15,
+      stiffness: 170,
+      mass: 0.8,
     });
-    indicatorScaleX.value = withSequence(
-      withTiming(1.35, { duration: 100 }),
-      withSpring(1, { damping: 8, stiffness: 150, mass: 0.6 }),
-    );
-    indicatorScaleY.value = withSequence(
-      withTiming(0.82, { duration: 100 }),
-      withSpring(1, { damping: 8, stiffness: 150, mass: 0.6 }),
-    );
-  }, [
-    activeCenter,
-    activeIndex,
-    activeTab?.isCenter,
-    indicatorOpacity,
-    indicatorScaleX,
-    indicatorScaleY,
-    indicatorX,
-  ]);
+    depth.value = withTiming(1, { duration: 200 });
 
-  const indicatorPositionStyle = useAnimatedStyle(() => ({
-    opacity: indicatorOpacity.value,
-    transform: [{ translateX: indicatorX.value - 21 }],
+    if (lastIndex.current !== activeIndex) {
+      pop.value = withSequence(
+        withTiming(0.8, { duration: 110 }),
+        withSpring(1, { damping: 7, stiffness: 190, mass: 0.7 }),
+      );
+      lastIndex.current = activeIndex;
+    }
+  }, [activeCenter, activeIndex, depth, notchX, pop, width]);
+
+  const pathProps = useAnimatedProps(() => ({
+    d: buildBarPath(width, notchX.value, depth.value),
   }));
-  const indicatorShapeStyle = useAnimatedStyle(() => ({
+
+  const circleStyle = useAnimatedStyle(() => ({
+    opacity: depth.value,
     transform: [
-      { scaleX: indicatorScaleX.value },
-      { scaleY: indicatorScaleY.value },
+      { translateX: notchX.value - CIRCLE_SIZE / 2 },
+      { scale: pop.value * (0.6 + 0.4 * depth.value) },
     ],
   }));
-
-  const recordTabCenter = (index: number, x: number, width: number) => {
-    const center = Math.round(x + width / 2);
-    setTabCenters((current) => {
-      if (current[index] === center) return current;
-      const updated = current.slice();
-      updated[index] = center;
-      return updated;
-    });
-  };
 
   return (
     <View
       pointerEvents="box-none"
-      style={[
-        styles.floatingContainer,
-        tabs.length > 5 && styles.floatingContainerCompact,
-        { bottom: bottomInset },
-      ]}>
+      style={[styles.container, { bottom: bottomInset }]}>
       <View
-        style={[
-          styles.navBarShell,
-          tabs.length > 5 && styles.navBarShellCompact,
-          {
-            backgroundColor: theme.backgroundElement,
-            borderColor: theme.glassBorder,
-          },
-        ]}>
-        <View style={styles.tabsRow}>
-          <Animated.View
-            pointerEvents="none"
-            style={[styles.activeIndicatorPosition, indicatorPositionStyle]}>
-            <Animated.View
-              style={[
-                styles.activeIndicator,
-                {
-                  backgroundColor: theme.primary,
-                  borderColor: '#F6F3EC',
-                },
-                indicatorShapeStyle,
-              ]}
+        style={styles.bar}
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+        {width > 0 ? (
+          <View style={styles.shape} pointerEvents="none">
+            <Svg width={width} height={BAR_HEIGHT + 4}>
+              <AnimatedPath
+                animatedProps={pathProps}
+                fill="rgba(53, 64, 36, 0.18)"
+                transform="translate(0 3)"
+              />
+              <AnimatedPath
+                animatedProps={pathProps}
+                fill={BAR_COLOR}
+                stroke={BAR_STROKE}
+                strokeWidth={1}
+              />
+            </Svg>
+          </View>
+        ) : null}
+
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.circle,
+            { backgroundColor: theme.primary },
+            circleStyle,
+          ]}>
+          {activeTab ? (
+            <Ionicons name={activeTab.iconName} size={26} color="#FFFFFF" />
+          ) : null}
+        </Animated.View>
+
+        <View
+          style={[
+            styles.tabsRow,
+            { paddingHorizontal: horizontalPadding, gap: TAB_GAP },
+          ]}>
+          {tabs.map((tab, index) => (
+            <NavTab
+              key={tab.key}
+              tab={tab}
+              active={index === activeIndex}
+              inactiveColor={theme.textSecondary}
             />
-          </Animated.View>
-          {tabs.map((tab, index) => {
-            const isActive =
-              pathname === tab.route || pathname.startsWith(`${tab.route}/`);
-
-            if (tab.isCenter) {
-              return (
-                <View
-                  key={tab.key}
-                  onLayout={(event) =>
-                    recordTabCenter(
-                      index,
-                      event.nativeEvent.layout.x,
-                      event.nativeEvent.layout.width,
-                    )
-                  }
-                  style={[
-                    styles.centerAnchor,
-                    tabs.length > 5 && styles.centerAnchorCompact,
-                  ]}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={tab.label}
-                    accessibilityState={{ selected: isActive }}
-                    onPress={tab.onPress ?? (() => router.navigate(tab.route as Parameters<typeof router.navigate>[0]))}
-                    style={({ pressed }) => [
-                      tab.onPress ? styles.backButton : styles.diamondButton,
-                      {
-                        backgroundColor: isActive ? theme.primary : theme.moss,
-                        borderColor: '#F6F3EC',
-                      },
-                      pressed && styles.pressed,
-                    ]}>
-                    <View
-                      style={tab.onPress ? styles.backIcon : styles.diamondInner}>
-                      <Ionicons
-                        name={tab.iconName}
-                        size={22}
-                        color="#FFFFFF"
-                      />
-                    </View>
-                  </Pressable>
-                </View>
-              );
-            }
-
-            return (
-              <Pressable
-                key={tab.key}
-                accessibilityRole="button"
-                accessibilityLabel={tab.label}
-                accessibilityState={{ selected: isActive }}
-                onPress={() => router.navigate(tab.route as Parameters<typeof router.navigate>[0])}
-                onLayout={(event) =>
-                  recordTabCenter(
-                    index,
-                    event.nativeEvent.layout.x,
-                    event.nativeEvent.layout.width,
-                  )
-                }
-                style={({ pressed }) => [
-                  styles.tabItem,
-                  pressed && styles.pressed,
-                ]}>
-                <View
-                  style={[
-                    styles.iconWrapper,
-                    tabs.length > 5 && styles.iconWrapperCompact,
-                  ]}>
-                  <Ionicons
-                    name={tab.iconName}
-                    size={tabs.length > 5 ? 20 : 22}
-                    color={isActive ? '#FFFFFF' : theme.primary}
-                  />
-                </View>
-              </Pressable>
-            );
-          })}
+          ))}
         </View>
       </View>
     </View>
@@ -228,126 +248,57 @@ export function FloatingNavBar({ tabs }: FloatingNavBarProps) {
 }
 
 const styles = StyleSheet.create({
-  floatingContainer: {
+  container: {
     position: 'absolute',
-    left: 24,
-    right: 24,
+    left: 16,
+    right: 16,
     alignItems: 'center',
     zIndex: 9999,
   },
-  floatingContainerCompact: {
-    left: 16,
-    right: 16,
-  },
-  navBarShell: {
+  bar: {
     width: '100%',
-    maxWidth: 360,
-    minHeight: 62,
-    borderRadius: 32,
-    borderWidth: 1,
-    overflow: 'hidden',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    shadowColor: '#354024',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
-    position: 'relative',
+    maxWidth: 420,
+    height: BAR_HEIGHT + OVERFLOW,
   },
-  navBarShellCompact: {
-    paddingHorizontal: 6,
-  },
-  tabsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    position: 'relative',
-  },
-  activeIndicatorPosition: {
+  shape: {
     position: 'absolute',
     left: 0,
-    top: 3,
-    width: 42,
-    height: 42,
-    zIndex: 0,
+    right: 0,
+    top: OVERFLOW,
+    height: BAR_HEIGHT + 4,
   },
-  activeIndicator: {
+  circle: {
+    position: 'absolute',
+    left: 0,
+    top: CIRCLE_CENTER_Y - CIRCLE_SIZE / 2,
+    width: CIRCLE_SIZE,
+    height: CIRCLE_SIZE,
+    borderRadius: CIRCLE_SIZE / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#354024',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 8,
+  },
+  tabsRow: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: OVERFLOW,
+    height: BAR_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  tab: {
     flex: 1,
-    borderRadius: 999,
-    borderWidth: 2,
-    shadowColor: '#354024',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  tabItem: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    minHeight: 48,
-    zIndex: 1,
-  },
-  iconWrapper: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  iconWrapperCompact: {
-    width: 34,
-    height: 34,
-  },
-  centerAnchor: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 60,
-    marginTop: -18,
-    zIndex: 2,
-  },
-  centerAnchorCompact: {
-    width: 52,
-  },
-  diamondButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    transform: [{ rotate: '45deg' }],
-    shadowColor: '#354024',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.12,
-    shadowRadius: 5,
-    elevation: 3,
-  },
-  diamondInner: {
-    transform: [{ rotate: '-45deg' }],
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  backButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#354024',
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.28,
-    shadowRadius: 9,
-    elevation: 7,
-  },
-  backIcon: {
+    height: BAR_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
   },
   pressed: {
-    opacity: 0.75,
-    transform: [{ scale: 0.94 }],
+    opacity: 0.7,
+    transform: [{ scale: 0.95 }],
   },
 });

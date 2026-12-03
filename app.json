@@ -19,7 +19,12 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.yudistt.myapp"
+      "package": "com.yudistt.myapp",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ]
     },
     "web": {
       "output": "server",
@@ -70,9 +75,13 @@
       "reactCompiler": true
     },
     "extra": {
+      "router": {
+        "asyncRoutes": false
+      },
       "eas": {
-        "projectId": "8b479adb-a2b6-42fa-b085-ba2b543b348c"
+        "projectId": "8d73c55d-d73e-4184-bb7d-e64a886aba4f"
       }
-    }
+    },
+    "owner": "rvalinasaal"
   }
 }

@@ -102,6 +102,8 @@ export function DashboardCapsule({
   style,
   statsContainerStyle,
   statStyle,
+  sweepVariant = 'default',
+  statVariant = 'solid',
 }: {
   title: string;
   subtitle: string;
@@ -117,6 +119,8 @@ export function DashboardCapsule({
   style?: ViewStyle;
   statsContainerStyle?: ViewStyle;
   statStyle?: ViewStyle;
+  sweepVariant?: 'default' | 'extended';
+  statVariant?: 'solid' | 'glass';
 }) {
   const theme = useTheme();
   const isPageHeader = variant === 'page';
@@ -260,26 +264,38 @@ export function DashboardCapsule({
               style={({ pressed }) => [
                 dashboardStyles.stat,
                 statStyle,
+                statVariant === 'glass' && dashboardStyles.glassStat,
                 {
-                  backgroundColor: isPastel
+                  backgroundColor: statVariant === 'glass'
                     ? stat.active
-                      ? '#E5D7C4'
-                      : '#F7F1E7'
-                    : stat.active
-                      ? theme.moss
-                      : '#566442',
-                  borderColor: isPastel ? '#C8B995' : '#AAB394',
+                      ? 'rgba(255, 255, 255, 0.10)'
+                      : 'rgba(255, 255, 255, 0.04)'
+                    : isPastel
+                      ? stat.active
+                        ? '#E5D7C4'
+                        : '#F7F1E7'
+                      : stat.active
+                        ? theme.moss
+                        : '#566442',
+                  borderColor: statVariant === 'glass'
+                    ? 'rgba(255, 255, 255, 0.72)'
+                    : isPastel
+                      ? '#C8B995'
+                      : '#AAB394',
                 },
                 pressed && dashboardStyles.pressed,
               ]}>
               <ThemedText
-                style={[dashboardStyles.statValue, { color: headerTextColor }]}>
+                style={[
+                  dashboardStyles.statValue,
+                  { color: statVariant === 'glass' && stat.active ? '#FFFFFF' : headerTextColor },
+                ]}>
                 {stat.value}
               </ThemedText>
               <ThemedText
                 style={[
                   dashboardStyles.statLabel,
-                  { color: headerTextColor },
+                  { color: statVariant === 'glass' && stat.active ? '#FFFFFF' : headerTextColor },
                 ]}>
                 {stat.label}
               </ThemedText>
@@ -337,7 +353,10 @@ export function DashboardCapsule({
   return isPageHeader
     ? content
     : (
-      <SweepingHeader baseColor={sweepBase} highlightColor={sweepHighlight}>
+      <SweepingHeader
+        baseColor={sweepBase}
+        highlightColor={sweepHighlight}
+        extended={sweepVariant === 'extended'}>
         {content}
       </SweepingHeader>
     );
@@ -349,15 +368,23 @@ function SweepingHeader({
   children,
   baseColor,
   highlightColor,
+  extended = false,
 }: {
   children: ReactNode;
   baseColor: string;
   highlightColor: string;
+  extended?: boolean;
 }) {
   const gradientId = `dashboardSweep-${useId().replace(/:/g, '')}`;
 
   return (
-    <View style={dashboardStyles.sweepWrap}>
+    <View
+      style={[
+        dashboardStyles.sweepWrap,
+        extended && dashboardStyles.sweepWrapExtended,
+      ]}>
+      {/* Svg ditaruh di wrapper yang tingginya sudah termasuk ruang bawah,
+          karena di Android height 100% tidak menghitung paddingBottom wrapper */}
       <Svg
         pointerEvents="none"
         width="100%"
@@ -374,7 +401,9 @@ function SweepingHeader({
         <Path d={SWEEP_PATH} fill="#354024" opacity={0.22} transform="translate(0 1.5)" />
         <Path d={SWEEP_PATH} fill={`url(#${gradientId})`} />
       </Svg>
-      {children}
+      <View style={extended ? dashboardStyles.sweepBodyExtended : dashboardStyles.sweepBody}>
+        {children}
+      </View>
     </View>
   );
 }
@@ -460,7 +489,16 @@ const dashboardStyles = StyleSheet.create({
     marginTop: -Spacing.four,
     marginHorizontal: -Spacing.three,
     marginBottom: -Spacing.five - Spacing.two,
+  },
+  sweepWrapExtended: {
+    marginBottom: -Spacing.five,
+  },
+  sweepBody: {
     paddingBottom: 78 + Spacing.two,
+  },
+  sweepBodyExtended: {
+    // selisih padding - margin tetap 46 (sama seperti sebelumnya), jadi posisi kalender tidak bergeser
+    paddingBottom: 78,
   },
   capsule: {
     width: '100%',
@@ -609,6 +647,11 @@ const dashboardStyles = StyleSheet.create({
     shadowOpacity: 0.08,
     shadowRadius: 6,
     elevation: 2,
+  },
+  glassStat: {
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    elevation: 0,
   },
   statValue: {
     fontFamily: Fonts.bold,

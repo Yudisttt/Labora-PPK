@@ -2011,6 +2011,7 @@ export default function AslabLaboratoriumScreen() {
                         <ScrollView
                           style={styles.memberList}
                           contentContainerStyle={styles.memberListContent}
+                          nestedScrollEnabled
                           showsVerticalScrollIndicator>
                           {members.map((member, index) => (
                             <View key={member.id} style={styles.memberRow}>
@@ -2099,6 +2100,7 @@ export default function AslabLaboratoriumScreen() {
                     <ScrollView
                       style={styles.memberList}
                       contentContainerStyle={styles.memberListContent}
+                      nestedScrollEnabled
                       showsVerticalScrollIndicator>
                       {movesForLab.map((move) => {
                         const isIncoming = move.toLabGroupId === labDetail.id;

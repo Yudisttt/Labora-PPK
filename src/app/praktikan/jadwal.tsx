@@ -248,6 +248,8 @@ export default function PraktikanJadwalScreen() {
               shadowOpacity: 0,
               elevation: 0,
             }}
+            sweepVariant="extended"
+            statVariant="glass"
             statsContainerStyle={{ justifyContent: 'center', gap: Spacing.five, marginTop: Spacing.two + Spacing.one }}
             statStyle={{ maxWidth: 88, borderRadius: 22 }}
             title="Jadwal & Presensi"
