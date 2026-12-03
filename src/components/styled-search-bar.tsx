@@ -63,14 +63,16 @@ export function StyledSearchBar({
 const styles = StyleSheet.create({
   outerWrap: {
     paddingTop: 6,
+    minWidth: 0,
   },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
+    minWidth: 0,
     minHeight: 44,
     backgroundColor: '#C7C3A9',
     borderRadius: 14,
-    paddingRight: 12,
+    paddingRight: 10,
     shadowColor: '#242B18',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.08,
@@ -98,10 +100,11 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    paddingHorizontal: 14,
+    minWidth: 0,
+    paddingHorizontal: 10,
     paddingVertical: Platform.OS === 'ios' ? 10 : 8,
     fontFamily: Fonts.regular,
-    fontSize: 15,
+    fontSize: 14,
     color: '#242B18',
   },
   clearBtn: {
