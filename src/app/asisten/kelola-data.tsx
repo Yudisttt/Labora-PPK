@@ -326,12 +326,18 @@ export default function ManagePracticumDataScreen() {
       }
     }
 
-    function handleError(listenerError: Error) {
+    function handleError(source: string, listenerError: Error) {
       if (!active) {
         return;
       }
 
-      setError(listenerError.message);
+      const code =
+        'code' in listenerError ? String(listenerError.code) : 'unknown';
+      console.warn(`Gagal memuat ${source} dari Firebase`, {
+        code,
+        message: listenerError.message,
+      });
+      setError(`${source}: ${listenerError.message} (${code})`);
       setLoading(false);
     }
 
@@ -340,27 +346,30 @@ export default function ManagePracticumDataScreen() {
         subscribeLaboratories((value) => {
           setLaboratories(value);
           markLoaded('laboratories');
-        }, handleError),
+        }, (error) => handleError('laboratories', error)),
         listenClasses((value) => {
           setClasses(value);
           markLoaded('classes');
+        }, (error) => handleError('classes', error), currentUser.id),
         }, handleError, currentUser.id),
         listenParticipants((value) => {
           setParticipants(value);
           markLoaded('participants');
-        }, handleError),
+        }, (error) => handleError('participants', error)),
         listenPraktikanProfiles((value) => {
           setUsers(value);
           markLoaded('users');
-        }, handleError),
+        }, (error) => handleError('praktikan profiles', error)),
         listenSchedules((value) => {
           setAllSchedules(value);
           setSchedules(value);
           markLoaded('schedules');
-        }, handleError, currentUser.id),
+        }, (error) => handleError('schedules', error), currentUser.id),
+        }, (error) => handleError('schedules', error)),
       );
     } catch (subscriptionError) {
       handleError(
+        'subscription initialization',
         subscriptionError instanceof Error
           ? subscriptionError
           : new Error('Tidak dapat memuat data Firebase.'),
