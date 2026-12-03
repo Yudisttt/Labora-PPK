@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { router, usePathname } from 'expo-router';
-import { StyleSheet, View, Pressable, Platform } from 'react-native';
-import { BlurView } from 'expo-blur';
+import { StyleSheet, View, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, {
@@ -121,15 +120,13 @@ export function FloatingNavBar({ tabs }: FloatingNavBarProps) {
         tabs.length > 5 && styles.floatingContainerCompact,
         { bottom: bottomInset },
       ]}>
-      <BlurView
-        intensity={48}
-        tint="light"
+      <View
         style={[
           styles.navBarShell,
           tabs.length > 5 && styles.navBarShellCompact,
           {
-            backgroundColor: 'rgba(136, 144, 99, 0.34)',
-            borderColor: 'rgba(53, 64, 36, 0.2)',
+            backgroundColor: theme.backgroundElement,
+            borderColor: theme.glassBorder,
           },
         ]}>
         <View style={styles.tabsRow}>
@@ -225,7 +222,7 @@ export function FloatingNavBar({ tabs }: FloatingNavBarProps) {
             );
           })}
         </View>
-      </BlurView>
+      </View>
     </View>
   );
 }
@@ -252,17 +249,11 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 12,
     shadowColor: '#354024',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.16,
-    shadowRadius: 18,
-    elevation: 10,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
     position: 'relative',
-    ...(Platform.OS === 'web'
-      ? ({
-          backdropFilter: 'blur(24px)',
-          WebkitBackdropFilter: 'blur(24px)',
-        } as unknown as object)
-      : {}),
   },
   navBarShellCompact: {
     paddingHorizontal: 6,
@@ -286,10 +277,10 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 2,
     shadowColor: '#354024',
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.28,
-    shadowRadius: 8,
-    elevation: 7,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    elevation: 2,
   },
   tabItem: {
     alignItems: 'center',
@@ -328,10 +319,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     transform: [{ rotate: '45deg' }],
     shadowColor: '#354024',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.12,
+    shadowRadius: 5,
+    elevation: 3,
   },
   diamondInner: {
     transform: [{ rotate: '-45deg' }],

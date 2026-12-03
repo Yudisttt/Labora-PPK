@@ -3,7 +3,6 @@ import { useState } from 'react';
 import {
   Alert,
   Modal,
-  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -225,18 +224,12 @@ const styles = StyleSheet.create({
     width: 44,
     height: 36,
     borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    backgroundColor: '#566442',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.3)',
+    borderColor: '#AAB394',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
-    ...(Platform.OS === 'web'
-      ? ({
-          backdropFilter: 'blur(12px)',
-          WebkitBackdropFilter: 'blur(12px)',
-        } as unknown as object)
-      : {}),
   },
   backdrop: {
     flex: 1,

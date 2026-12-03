@@ -1,8 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { BlurView } from 'expo-blur';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DashboardCapsule } from '@/components/dashboard-ui';
@@ -112,18 +111,18 @@ export default function RiwayatPresensiScreen() {
           />
 
           {sessionHistory.length === 0 ? (
-            <BlurView intensity={56} tint="light" style={[styles.glassCard, { borderColor: 'rgba(255,255,255,0.88)' }]}>
+            <View style={[styles.glassCard, { borderColor: theme.glassBorder }]}>
               <ThemedText type="smallBold">Belum ada sesi dibuka</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
                 Riwayat peserta hadir akan muncul setelah sesi presensi dibuka.
               </ThemedText>
-            </BlurView>
+            </View>
           ) : (
             <PaginatedCards
               items={sessionHistory}
               keyExtractor={({ session }) => session.id}
               renderItem={({ session, schedule, present, counts }) => (
-            <BlurView intensity={56} tint="light" style={[styles.glassCard, { borderColor: 'rgba(255,255,255,0.88)' }]}>
+            <View style={[styles.glassCard, { borderColor: theme.glassBorder }]}>
               <View style={styles.sessionHeader}>
                 <View style={styles.sessionTitle}>
                   <ThemedText type="subtitle">{schedule?.praktikum ?? 'Sesi praktikum'}</ThemedText>
@@ -139,7 +138,7 @@ export default function RiwayatPresensiScreen() {
               </ThemedText>
 
               <View style={styles.summaryRow}>
-                <View style={[styles.summary, { backgroundColor: 'rgba(255,255,255,0.68)' }]}>
+                <View style={[styles.summary, { backgroundColor: theme.backgroundElement }]}>
                   <Ionicons name="people-outline" size={16} color={theme.primary} />
                   <ThemedText type="smallBold">{present.length} hadir</ThemedText>
                 </View>
@@ -166,7 +165,7 @@ export default function RiwayatPresensiScreen() {
                   ].filter(Boolean).join(' · ')}
                 </ThemedText>
               ) : null}
-            </BlurView>
+            </View>
               )}
             />
           )}
@@ -255,20 +254,12 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 1,
     overflow: 'hidden',
-    backgroundColor: 'rgba(245, 248, 242, 0.62)',
+    backgroundColor: '#F7F1E7',
     shadowColor: '#354024',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.16,
-    shadowRadius: 18,
-    elevation: 5,
-    ...(Platform.OS === 'web'
-      ? ({
-          backgroundImage:
-            'linear-gradient(145deg, rgba(255, 255, 255, 0.68) 0%, rgba(136, 144, 99, 0.06) 100%)',
-          backdropFilter: 'blur(18px)',
-          WebkitBackdropFilter: 'blur(18px)',
-        } as object)
-      : {}),
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.07,
+    shadowRadius: 8,
+    elevation: 2,
   },
   sessionHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   sessionTitle: { flex: 1, gap: Spacing.half },
