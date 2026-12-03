@@ -18,7 +18,7 @@ import {
 } from 'react-native-safe-area-context';
 
 import { BackButton } from '@/components/back-button';
-import { DashboardCapsule } from '@/components/dashboard-ui';
+import { DashboardCapsule, PageHeaderCard } from '@/components/dashboard-ui';
 import { PaginatedCards } from '@/components/paginated-cards';
 import { SessionStatusBadge } from '@/components/session-status-badge';
 import { StyledSearchBar } from '@/components/styled-search-bar';
@@ -1202,18 +1202,10 @@ export default function AsistenJadwalScreen() {
           {/* ============================================================== */}
           {activeTab === 'rekap' && (
             <View style={styles.tabContent}>
-              <View style={styles.rekapHeadingBlock}>
-                <ThemedText type="smallBold" style={styles.rekapEyebrow}>
-                  REKAP PRESENSI
-                </ThemedText>
-                <ThemedText type="subtitle" style={styles.rekapHeading}>
-                  Kehadiran Praktikan
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  Ringkasan kehadiran seluruh praktikan pada praktikum yang kamu
-                  ampu.
-                </ThemedText>
-              </View>
+              <PageHeaderCard
+                title="Rekap Presensi"
+                subtitle="Ringkasan kehadiran seluruh praktikan pada praktikum yang kamu ampu."
+              />
 
               {/* Statistik ringkas */}
               <View
