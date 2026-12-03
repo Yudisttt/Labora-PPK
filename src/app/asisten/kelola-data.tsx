@@ -1003,7 +1003,7 @@ export default function ManagePracticumDataScreen() {
         {classes.length === 0 ? (
           <EmptyState text="Belum ada Lab dan praktikum yang ditugaskan oleh Aslab." />
         ) : (
-          <PaginatedCards items={labGroups} keyExtractor={(lab) => lab.name.trim().toLocaleLowerCase()} pageSize={4} renderItem={(lab) => (
+          <PaginatedCards items={labGroups} keyExtractor={(lab) => lab.name.trim().toLocaleLowerCase()} pageSize={5} renderItem={(lab) => (
             <ThemedView
               type="backgroundElement"
               style={[
@@ -1014,7 +1014,7 @@ export default function ManagePracticumDataScreen() {
                 },
               ]}>
               <ThemedText type="smallBold">{lab.name}</ThemedText>
-              <PaginatedCards items={lab.offerings} keyExtractor={(practicumClass) => practicumClass.id} pageSize={4} renderItem={(practicumClass) => (
+              <PaginatedCards items={lab.offerings} keyExtractor={(practicumClass) => practicumClass.id} pageSize={5} renderItem={(practicumClass) => (
                 <View
                   style={[
                     styles.card,
@@ -1069,7 +1069,7 @@ export default function ManagePracticumDataScreen() {
         {classes.length === 0 ? (
           <EmptyState text="Belum ada Lab dan praktikum yang ditugaskan oleh Aslab." />
         ) : (
-          <PaginatedCards items={labGroups} keyExtractor={(lab) => `participants-${lab.name.trim().toLocaleLowerCase()}`} pageSize={4} renderItem={(lab) => (
+          <PaginatedCards items={labGroups} keyExtractor={(lab) => `participants-${lab.name.trim().toLocaleLowerCase()}`} pageSize={5} renderItem={(lab) => (
             <ThemedView
               type="backgroundElement"
               style={[
@@ -1080,7 +1080,7 @@ export default function ManagePracticumDataScreen() {
                 },
               ]}>
               <ThemedText type="smallBold">{lab.name}</ThemedText>
-              <PaginatedCards items={lab.offerings} keyExtractor={(practicumClass) => practicumClass.id} pageSize={4} renderItem={(practicumClass) => {
+              <PaginatedCards items={lab.offerings} keyExtractor={(practicumClass) => practicumClass.id} pageSize={5} renderItem={(practicumClass) => {
                 const classParticipants = getClassParticipantRows(practicumClass);
                 return (
                   <View
@@ -1206,7 +1206,7 @@ export default function ManagePracticumDataScreen() {
         {scheduleSeries.length === 0 ? (
           <EmptyState text="Belum ada jadwal rutin yang dibuat oleh Aslab." />
         ) : (
-          <PaginatedCards items={scheduleSeries} keyExtractor={({ id }) => id} pageSize={4} renderItem={({ id, template, meetings, active }) => (
+          <PaginatedCards items={scheduleSeries} keyExtractor={({ id }) => id} pageSize={5} renderItem={({ id, template, meetings, active }) => (
             <ThemedView
               type="backgroundElement"
               style={[

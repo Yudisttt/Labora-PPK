@@ -1601,7 +1601,7 @@ export default function AslabLaboratoriumScreen() {
                   key={courseFilter}
                   items={groupedLabGroups}
                   keyExtractor={(courseEntry) => courseEntry.course}
-                  pageSize={10}
+                  pageSize={5}
                   style={styles.list}
                   renderItem={(courseEntry) => (
                     <View style={styles.courseBlock}>
@@ -1720,7 +1720,7 @@ export default function AslabLaboratoriumScreen() {
                   key={courseFilter}
                   items={filteredRooms}
                   keyExtractor={(room) => room.id}
-                  pageSize={10}
+                  pageSize={5}
                   style={styles.list}
                   renderItem={(room) => (
                     <View style={styles.roomCard}>
@@ -1829,19 +1829,6 @@ export default function AslabLaboratoriumScreen() {
                       {labDetail.course} · Kelas {labDetail.className}
                     </ThemedText>
                   </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Tutup"
-                    onPress={() => setLabDetail(null)}
-                    style={({ pressed }) => [
-                      styles.closeChip,
-                      { backgroundColor: theme.glassInput, borderColor: theme.glassBorder },
-                      pressed && styles.pressed,
-                    ]}>
-                    <ThemedText type="smallBold" style={{ color: theme.primary }}>
-                      Tutup
-                    </ThemedText>
-                  </Pressable>
                 </View>
 
                 <ScrollView
@@ -3023,19 +3010,6 @@ export default function AslabLaboratoriumScreen() {
                       {roomDetail.description || 'Keterangan lokasi belum diisi'}
                     </ThemedText>
                   </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Tutup"
-                    onPress={() => setRoomDetail(null)}
-                    style={({ pressed }) => [
-                      styles.closeChip,
-                      { backgroundColor: theme.glassInput, borderColor: theme.glassBorder },
-                      pressed && styles.pressed,
-                    ]}>
-                    <ThemedText type="smallBold" style={{ color: theme.primary }}>
-                      Tutup
-                    </ThemedText>
-                  </Pressable>
                 </View>
 
                 <ScrollView
@@ -3622,20 +3596,6 @@ export default function AslabLaboratoriumScreen() {
               ) : null}
 
               <View style={styles.sheetActions}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={closeMemberForm}
-                  style={({ pressed }) => [
-                    styles.cancelButton,
-                    {
-                      backgroundColor: theme.glassInput,
-                      borderColor: theme.glassBorder,
-                    },
-                    pressed && styles.pressed,
-                  ]}>
-                  <ThemedText type="smallBold">Tutup</ThemedText>
-                </Pressable>
-
                 {memberMode === 'bulk' ? (
                   <Pressable
                     accessibilityRole="button"
@@ -4570,12 +4530,6 @@ const styles = StyleSheet.create({
   sheetTitle: {
     fontSize: 17,
     lineHeight: 23,
-  },
-  closeChip: {
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.one,
-    borderRadius: 999,
-    borderWidth: 1,
   },
   sheetScroll: {
     flexShrink: 1,

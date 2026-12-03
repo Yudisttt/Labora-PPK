@@ -121,6 +121,7 @@ export default function RiwayatPresensiScreen() {
             <PaginatedCards
               items={sessionHistory}
               keyExtractor={({ session }) => session.id}
+              pageSize={5}
               renderItem={({ session, schedule, present, counts }) => (
             <View style={[styles.glassCard, { borderColor: theme.glassBorder }]}>
               <View style={styles.sessionHeader}>
@@ -209,8 +210,12 @@ export default function RiwayatPresensiScreen() {
               </View>
               <ScrollView style={styles.modalScroll} showsVerticalScrollIndicator>
                 {detail && detail.people.length > 0 ? (
-                  detail.people.map(({ record, user, status }, index) => (
-                    <View key={user.id} style={[styles.personRow, { borderColor: theme.glassBorder }]}>
+                  <PaginatedCards
+                    items={detail.people}
+                    keyExtractor={({ user }) => user.id}
+                    pageSize={5}
+                    renderItem={({ record, user, status }, index) => (
+                    <View style={[styles.personRow, { borderColor: theme.glassBorder }]}>
                       <ThemedText type="small" themeColor="textSecondary" style={styles.number}>
                         {index + 1}.
                       </ThemedText>
@@ -229,7 +234,8 @@ export default function RiwayatPresensiScreen() {
                         ) : null}
                       </View>
                     </View>
-                  ))
+                    )}
+                  />
                 ) : (
                   <ThemedText type="small" themeColor="textSecondary">
                     Belum ada peserta terdaftar pada praktikum ini.

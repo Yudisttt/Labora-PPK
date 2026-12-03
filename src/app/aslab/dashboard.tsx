@@ -12,6 +12,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AslabTokens } from '@/components/aslab-ui';
 import { DashboardCapsule } from '@/components/dashboard-ui';
+import { PaginatedCards } from '@/components/paginated-cards';
 import { SessionStatusBadge } from '@/components/session-status-badge';
 import { StyledSearchBar } from '@/components/styled-search-bar';
 import { ThemedText } from '@/components/themed-text';
@@ -918,13 +919,16 @@ export default function AslabDashboardScreen() {
                     onPress={() => router.push('/aslab/laboratorium')}
                   />
                 ) : (
-                  <View style={styles.cardList}>
-                    {visibleCourses.map((item) => {
+                  <PaginatedCards
+                    style={styles.cardList}
+                    items={visibleCourses}
+                    keyExtractor={(item) => item.course}
+                    renderItem={(item) => {
                       const width = Math.round(
                         (item.praktikanIds.size / maxCoursePraktikan) * 100,
                       );
                       return (
-                        <View key={item.course} style={styles.courseCard}>
+                        <View style={styles.courseCard}>
                           <View style={styles.courseHeader}>
                             <View style={styles.flex}>
                               <ThemedText style={styles.itemTitle} numberOfLines={1}>
@@ -951,8 +955,8 @@ export default function AslabDashboardScreen() {
                           </View>
                         </View>
                       );
-                    })}
-                  </View>
+                    }}
+                  />
                 )}
               </View>
             )}

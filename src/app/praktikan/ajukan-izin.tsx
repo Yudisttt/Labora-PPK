@@ -179,7 +179,7 @@ export default function AjukanIzinScreen() {
                 <PaginatedCards
                   items={availableSessions}
                   keyExtractor={(session) => session.id}
-                  pageSize={4}
+                  pageSize={5}
                   renderItem={(session) => {
                   const schedule = getSchedule(session.scheduleId);
                   const selected = session.id === selectedSessionId;

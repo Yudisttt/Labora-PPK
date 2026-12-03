@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AslabHeader, AslabTokens } from '@/components/aslab-ui';
+import { PaginatedCards } from '@/components/paginated-cards';
 import { ThemedText } from '@/components/themed-text';
 import { Fonts, Spacing } from '@/constants/theme';
 import { subscribeFines, subscribePayments } from '@/services/finance';
@@ -157,10 +158,13 @@ export default function AslabKeuanganScreen() {
               </Pressable>
             </View>
           ) : (
-            <View style={styles.list}>
-              {summary.timeline.slice(0, HISTORY_LIMIT).map((item) => (
-                <HistoryRow key={item.id} item={item} />
-              ))}
+            <>
+              <PaginatedCards
+                style={styles.list}
+                items={summary.timeline.slice(0, HISTORY_LIMIT)}
+                keyExtractor={(item) => item.id}
+                renderItem={(item) => <HistoryRow item={item} />}
+              />
               {summary.timeline.length > HISTORY_LIMIT ? (
                 <View style={styles.moreNote}>
                   <ThemedText type="small" style={{ color: AslabTokens.inkMuted }}>
@@ -169,7 +173,7 @@ export default function AslabKeuanganScreen() {
                   </ThemedText>
                 </View>
               ) : null}
-            </View>
+            </>
           )}
         </ScrollView>
       </SafeAreaView>

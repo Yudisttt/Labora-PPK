@@ -1,5 +1,11 @@
-import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
+import { useMemo, useState, type ReactNode } from 'react';
+import {
+  PanResponder,
+  Pressable,
+  StyleSheet,
+  View,
+  type ViewStyle,
+} from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
@@ -22,11 +28,34 @@ export function PaginatedCards<T>({
   const [page, setPage] = useState(0);
   const pageCount = Math.ceil(items.length / pageSize);
   const currentPage = Math.min(page, Math.max(pageCount - 1, 0));
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_event, { dx, dy }) =>
+          pageCount > 1 &&
+          Math.abs(dx) > 20 &&
+          Math.abs(dx) > Math.abs(dy) * 1.25,
+        onPanResponderRelease: (_event, { dx }) => {
+          if (dx < -25) {
+            setPage((value) => Math.min(pageCount - 1, value + 1));
+          } else if (dx > 25) {
+            setPage((value) => Math.max(0, value - 1));
+          }
+        },
+      }),
+    [pageCount],
+  );
+
+  const goToPage = (nextPage: number) => {
+    const boundedPage = Math.max(0, Math.min(pageCount - 1, nextPage));
+    setPage(boundedPage);
+  };
+
   const start = currentPage * pageSize;
   const currentItems = items.slice(start, start + pageSize);
 
   return (
-    <View style={[styles.container, style]}>
+    <View style={[styles.container, style]} {...panResponder.panHandlers}>
       {currentItems.map((item, index) => (
         <View key={keyExtractor(item)}>
           {renderItem(item, start + index)}
@@ -39,7 +68,7 @@ export function PaginatedCards<T>({
             accessibilityLabel="Halaman sebelumnya"
             accessibilityState={{ disabled: currentPage === 0 }}
             disabled={currentPage === 0}
-            onPress={() => setPage((value) => Math.max(0, value - 1))}
+            onPress={() => goToPage(currentPage - 1)}
             style={[styles.button, { borderColor: theme.glassBorder, opacity: currentPage === 0 ? 0.45 : 1 }]}>
             <ThemedText type="smallBold">Sebelumnya</ThemedText>
           </Pressable>
@@ -51,7 +80,7 @@ export function PaginatedCards<T>({
             accessibilityLabel="Halaman berikutnya"
             accessibilityState={{ disabled: currentPage === pageCount - 1 }}
             disabled={currentPage === pageCount - 1}
-            onPress={() => setPage((value) => Math.min(pageCount - 1, value + 1))}
+            onPress={() => goToPage(currentPage + 1)}
             style={[styles.button, { borderColor: theme.glassBorder, opacity: currentPage === pageCount - 1 ? 0.45 : 1 }]}>
             <ThemedText type="smallBold">Berikutnya</ThemedText>
           </Pressable>

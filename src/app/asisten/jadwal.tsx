@@ -758,7 +758,7 @@ export default function AsistenJadwalScreen() {
                 <PaginatedCards
                   items={filteredSchedules}
                   keyExtractor={(schedule) => schedule.id}
-                  pageSize={4}
+                  pageSize={5}
                   style={styles.scheduleList}
                   renderItem={(schedule) => {
                     const session = getSessionsForSchedule(schedule.id)[0];
@@ -1386,14 +1386,16 @@ export default function AsistenJadwalScreen() {
                   </ThemedText>
                 </ThemedView>
               ) : (
-                <View style={styles.rekapList}>
-                  {visibleRekapRows.map((row) => {
+                <PaginatedCards
+                  items={visibleRekapRows}
+                  keyExtractor={(row) => row.schedule.id}
+                  style={styles.rekapList}
+                  renderItem={(row) => {
                     const expanded =
                       expandedRekapScheduleId === row.schedule.id;
 
                     return (
                       <ThemedView
-                        key={row.schedule.id}
                         style={[
                           styles.rekapCard,
                           {
@@ -1494,8 +1496,8 @@ export default function AsistenJadwalScreen() {
                         </View>
                       </ThemedView>
                     );
-                  })}
-                </View>
+                  }}
+                />
               )}
 
             </View>
@@ -1554,16 +1556,6 @@ export default function AsistenJadwalScreen() {
                       </View>
                       <View style={styles.modalHeaderRight}>
                         <SessionStatusBadge status={activeModalSession.status} />
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Tutup"
-                          onPress={() => setSelectedSchedule(null)}
-                          style={({ pressed }) => [
-                            styles.modalCloseCircle,
-                            pressed && styles.pressed,
-                          ]}>
-                          <Ionicons name="close" size={17} color="#242B18" />
-                        </Pressable>
                       </View>
                     </View>
 
@@ -2059,24 +2051,6 @@ export default function AsistenJadwalScreen() {
                               {formatDate(expandedRekapRow.schedule.date)}
                             </ThemedText>
                           </View>
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="Tutup rekap"
-                            onPress={() => setExpandedRekapScheduleId(null)}
-                            style={({ pressed }) => [
-                              styles.closeDetailButton,
-                              {
-                                backgroundColor: '#F6F3EC',
-                                borderColor: '#E6E0D2',
-                              },
-                              pressed && styles.pressed,
-                            ]}>
-                            <ThemedText
-                              type="smallBold"
-                              style={{ color: theme.primary }}>
-                              Tutup
-                            </ThemedText>
-                          </Pressable>
                         </View>
 
                         <View style={styles.rekapDetailSummary}>
@@ -2932,12 +2906,6 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.one,
     borderRadius: 999,
     borderWidth: 1.5,
-  },
-  closeDetailButton: {
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.one,
-    borderRadius: 999,
-    borderWidth: 1,
   },
   rekapFilterSection: {
     marginTop: Spacing.two,

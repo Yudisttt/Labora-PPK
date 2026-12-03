@@ -191,7 +191,7 @@ export default function AsistenIzinScreen() {
             const category = prediction?.label ? CATEGORY_LABELS[prediction.label] : null;
             const oldModel = prediction?.modelVersion === 'edom-sentiment-v1';
             return (
-              <View style={[styles.requestCard, { backgroundColor: 'rgba(255,255,255,0.72)', borderColor: 'rgba(255,255,255,0.88)' }]}>
+              <View style={[styles.requestCard, { backgroundColor: '#FFFFFF', borderColor: theme.glassBorder }]}>
                 <View style={styles.cardHeader}>
                   <View style={styles.cardHeading}>
                     <ThemedText type="smallBold">{request.userName}</ThemedText>
@@ -217,12 +217,12 @@ export default function AsistenIzinScreen() {
                   </ThemedText>
                 ) : null}
 
-                <View style={[styles.detailBlock, { backgroundColor: 'rgba(255,255,255,0.58)', borderColor: 'rgba(255,255,255,0.78)' }]}>
+                <View style={styles.detailBlock}>
                   <ThemedText type="smallBold">Alasan izin</ThemedText>
                   <ThemedText type="small">{request.reason}</ThemedText>
                 </View>
 
-                <View style={[styles.aiBlock, { backgroundColor: 'rgba(255,255,255,0.58)', borderColor: 'rgba(255,255,255,0.78)' }]}>
+                <View style={styles.aiBlock}>
                   <ThemedText type="smallBold">Klasifikasi AI</ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
                     {category ?? (prediction?.status === 'error' ? 'Tidak dapat dianalisis' : 'Belum tersedia')}
@@ -434,8 +434,8 @@ const styles = StyleSheet.create({
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: Spacing.two },
   cardHeading: { flex: 1, gap: Spacing.half },
   statusPill: { borderRadius: 999, paddingHorizontal: Spacing.two, paddingVertical: 2 },
-  detailBlock: { gap: Spacing.one, padding: Spacing.two, borderRadius: 10, borderWidth: 1 },
-  aiBlock: { gap: Spacing.one, padding: Spacing.two, borderRadius: 10, borderWidth: 1 },
+  detailBlock: { gap: Spacing.one },
+  aiBlock: { gap: Spacing.one },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, marginTop: Spacing.one },
   actionButton: { flexGrow: 1, minWidth: 120, alignItems: 'center', justifyContent: 'center', paddingVertical: Spacing.two, paddingHorizontal: Spacing.three, borderRadius: 10 },
   rejectButton: { borderWidth: 1 },

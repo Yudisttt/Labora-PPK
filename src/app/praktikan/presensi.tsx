@@ -1,8 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { router } from 'expo-router';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
-import * as WebBrowser from 'expo-web-browser';
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,10 +14,9 @@ import { ThemedView } from '@/components/themed-view';
 import { Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { getAttendanceLocation } from '@/services/attendance-location';
-import { createFinePayment } from '@/services/payments';
-import { getLaboratoryForRoom, subscribeToLateFinesForUser } from '@/services/sessions';
+import { getLaboratoryForRoom } from '@/services/sessions';
 import { useApp } from '@/state/app-context';
-import type { CheckInFailureReason, LateFine, Schedule } from '@/types';
+import type { CheckInFailureReason, Schedule } from '@/types';
 import { formatDate, formatTime } from '@/utils/format';
 import { calculateDistanceMeters } from '@/utils/geo';
 
@@ -87,41 +85,11 @@ export default function PresensiScreen() {
   const [retrySessionId, setRetrySessionId] = useState<string | null>(null);
   const [locationSettingsNeeded, setLocationSettingsNeeded] = useState(false);
   const scanLock = useRef(false);
-  const userId = currentUser?.id;
-  const [fineData, setFineData] = useState<{ userId: string; fines: LateFine[]; error: boolean }>();
-  const [payingFineId, setPayingFineId] = useState<string | null>(null);
-  const [paymentError, setPaymentError] = useState<string | null>(null);
-  useEffect(() => {
-    if (!userId) return;
-    return subscribeToLateFinesForUser(
-      userId,
-      (fines) => setFineData({ userId, fines, error: false }),
-      () => setFineData({ userId, fines: [], error: true }),
-    );
-  }, [userId]);
-  const myFines = fineData?.userId === userId ? fineData : undefined;
   const openSessions = sessions.filter((session) => session.status === 'open');
   const openSchedules = schedules.filter((schedule) =>
     openSessions.some((session) => session.scheduleId === schedule.id),
   );
   const myAttendance = currentUser ? getAttendanceForUser(currentUser.id) : [];
-  const visibleFines = myFines?.fines.flatMap((fine) => {
-    const record = myAttendance.find((item) => item.id === fine.attendanceId);
-    if (record?.status !== 'present' || fine.status === 'waived') return [];
-    return [{ fine, schedule: getScheduleForSession(record.sessionId) }];
-  }) ?? [];
-  async function handlePayFine(attendanceId: string) {
-    setPayingFineId(attendanceId);
-    setPaymentError(null);
-    try {
-      const paymentUrl = await createFinePayment(attendanceId);
-      await WebBrowser.openBrowserAsync(paymentUrl);
-    } catch (error) {
-      setPaymentError(error instanceof Error ? error.message : 'Pembayaran tidak dapat dimulai.');
-    } finally {
-      setPayingFineId(null);
-    }
-  }
   const now = new Date();
   const todayDateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const alphaCount = schedules.filter((schedule) => {
@@ -357,46 +325,6 @@ export default function PresensiScreen() {
             {scanPaused && !busy ? <ActionButton label="Pindai QR lagi" variant="secondary" onPress={scanAgain} /> : null}
           </ThemedView>
 
-          {visibleFines.length || myFines?.error ? (
-            <ThemedView type="backgroundElement" style={styles.resultCard}>
-              <ThemedText type="smallBold">Tagihan Denda</ThemedText>
-              {myFines?.error ? <ThemedText type="small">Gagal memuat tagihan denda.</ThemedText> : null}
-              {paymentError ? <ThemedText type="small" style={{ color: theme.danger }}>{paymentError}</ThemedText> : null}
-              {visibleFines.map(({ fine, schedule }) => (
-                <View key={fine.attendanceId} style={styles.fineItem}>
-                  <ThemedText type="smallBold">
-                    {schedule ? `${schedule.praktikum} · ${formatDate(schedule.date)}` : 'Sesi praktikum'}
-                  </ThemedText>
-                  <ThemedText type="small">
-                    Rp{fine.amount.toLocaleString('id-ID')} · {fine.status === 'paid' ? 'Lunas' : 'Belum dibayar'}
-                  </ThemedText>
-                  {fine.status === 'unpaid' ? (
-                    <>
-                      {fine.paymentStatus ? (
-                        <ThemedText type="small" themeColor="textSecondary">
-                          Status pembayaran: {fine.paymentStatus === 'pending'
-                            ? 'Menunggu pembayaran'
-                            : fine.paymentStatus === 'success' ? 'Berhasil' : 'Gagal'}
-                        </ThemedText>
-                      ) : null}
-                      <ActionButton
-                        label={fine.paymentStatus === 'pending' ? 'Lanjutkan pembayaran' : 'Bayar dengan Midtrans'}
-                        loading={payingFineId === fine.attendanceId}
-                        disabled={payingFineId !== null}
-                        onPress={() => void handlePayFine(fine.attendanceId)}
-                      />
-                    </>
-                  ) : null}
-                </View>
-              ))}
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => router.navigate('./riwayat-pembayaran')}
-                style={({ pressed }) => [styles.paymentHistoryButton, pressed && styles.pressed]}>
-                <ThemedText type="smallBold" style={{ color: theme.primary }}>Lihat riwayat pembayaran</ThemedText>
-              </Pressable>
-            </ThemedView>
-          ) : null}
           <View style={styles.activeSessionsSection}>
             <View style={styles.activeSessionsHeading}>
               <ThemedText type="subtitle">Sesi Praktikum</ThemedText>
@@ -531,7 +459,14 @@ export default function PresensiScreen() {
                       : 'Menunggu sesi dibuka oleh asisten.';
               return (
                 <View style={[styles.detailSheet, { backgroundColor: theme.primary, borderColor: theme.glassBorderHighlight, paddingBottom: insets.bottom + Spacing.three }]}>
-                  <View style={styles.sheetHandle} />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Tutup detail sesi"
+                    hitSlop={8}
+                    onPress={() => setSelectedSchedule(null)}
+                    style={styles.sheetHandlePressable}>
+                    <View style={styles.sheetHandle} />
+                  </Pressable>
                   <View style={styles.detailSheetHeader}>
                     <ThemedText type="title" style={{ color: theme.primaryText }}>{selectedSchedule.praktikum}</ThemedText>
                     <SessionStatusBadge status={sessionStatus} />
@@ -553,9 +488,6 @@ export default function PresensiScreen() {
                       <ThemedText type="smallBold">Tepat waktu</ThemedText>
                     ) : null}
                   </View>
-                  <Pressable onPress={() => setSelectedSchedule(null)} style={[styles.closeButton, { backgroundColor: theme.primaryText }]}>
-                    <ThemedText type="smallBold" style={{ color: theme.primary }}>Tutup</ThemedText>
-                  </Pressable>
                 </View>
               );
             })() : null}
@@ -587,8 +519,6 @@ const styles = StyleSheet.create({
   scanGuide: { position: 'absolute', width: 220, height: 220, alignSelf: 'center', top: 70, borderWidth: 3, borderColor: '#FFFFFF', borderRadius: 28 },
   cameraOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0, 0, 0, 0.42)' },
   resultCard: { padding: Spacing.three, borderRadius: 22, gap: Spacing.two, borderWidth: 1, borderColor: '#C8B995', backgroundColor: '#F7F1E7', shadowColor: '#354024', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 4, elevation: 1 },
-  fineItem: { gap: Spacing.two, paddingVertical: Spacing.two },
-  paymentHistoryButton: { alignSelf: 'flex-start', paddingVertical: Spacing.two },
   locationResult: { padding: Spacing.two, borderRadius: 12, gap: Spacing.half },
   scheduleInfoBox: { flexDirection: 'row', alignItems: 'stretch', borderWidth: 1, borderRadius: 18, padding: Spacing.two, gap: Spacing.two, backgroundColor: '#F7F1E7' },
   scheduleInfoColumn: { flex: 1, justifyContent: 'center', gap: Spacing.half },
@@ -598,6 +528,7 @@ const styles = StyleSheet.create({
   attendancePill: { minHeight: 42, alignItems: 'center', justifyContent: 'center', paddingHorizontal: Spacing.three, borderRadius: 18 },
   modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(24,26,20,0.48)' },
   detailSheet: { paddingHorizontal: Spacing.three, paddingTop: Spacing.two, borderTopLeftRadius: 32, borderTopRightRadius: 32, borderWidth: 1, gap: Spacing.two },
+  sheetHandlePressable: { alignSelf: 'center', paddingVertical: Spacing.one },
   sheetHandle: { width: 44, height: 5, borderRadius: 3, alignSelf: 'center', backgroundColor: 'rgba(255,255,255,0.82)', marginBottom: Spacing.one },
   detailSheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
   detailInfoCard: { padding: Spacing.three, borderWidth: 1, borderRadius: 22, gap: Spacing.one },
@@ -605,7 +536,6 @@ const styles = StyleSheet.create({
   detailLabel: { flex: 1 },
   detailValue: { flex: 1, textAlign: 'right' },
   statusNotice: { padding: Spacing.three, borderRadius: 20, gap: Spacing.one },
-  closeButton: { minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 18 },
   successBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.four, backgroundColor: 'rgba(24,26,20,0.6)' },
   successCard: { width: '100%', maxWidth: 360, alignItems: 'center', gap: Spacing.two, padding: Spacing.four, borderWidth: 1.5, borderRadius: 32 },
   successIcon: { width: 104, height: 104, borderRadius: 52, alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.one },

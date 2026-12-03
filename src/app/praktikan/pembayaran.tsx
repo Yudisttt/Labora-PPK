@@ -6,6 +6,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { BackButton } from '@/components/back-button';
 import { PageHeaderCard } from '@/components/dashboard-ui';
+import { PaginatedCards } from '@/components/paginated-cards';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -150,6 +151,8 @@ export default function PraktikanPembayaranScreen() {
   const [sandboxTransactions, setSandboxTransactions] = useState<
     SandboxPaymentTransaction[]
   >([]);
+  const [sandboxTransactionsExpanded, setSandboxTransactionsExpanded] =
+    useState(true);
 
   useEffect(() => {
     if (!userId) return;
@@ -404,7 +407,10 @@ export default function PraktikanPembayaranScreen() {
                   </ThemedText>
                 </View>
               ) : (
-                visibleBills.map(({ fine, record, schedule }) => {
+                <PaginatedCards
+                  items={visibleBills}
+                  keyExtractor={({ fine }) => fine.attendanceId}
+                  renderItem={({ fine, record, schedule }) => {
                   const badgeStatus = getBillBadgeStatus(fine);
                   const appearance = getStatusAppearance(badgeStatus);
                   const sessionTitle = schedule
@@ -418,7 +424,6 @@ export default function PraktikanPembayaranScreen() {
 
                   return (
                     <View
-                      key={fine.attendanceId}
                       style={[
                         styles.billCard,
                         { backgroundColor: theme.glassInput, borderColor: theme.border },
@@ -478,7 +483,8 @@ export default function PraktikanPembayaranScreen() {
                       ) : null}
                     </View>
                   );
-                })
+                  }}
+                />
               )}
             </>
           ) : (
@@ -515,7 +521,10 @@ export default function PraktikanPembayaranScreen() {
                   </ThemedText>
                 </View>
               ) : (
-                transactions.map((transaction) => {
+                <PaginatedCards
+                  items={transactions}
+                  keyExtractor={(transaction) => transaction.id}
+                  renderItem={(transaction) => {
                   const schedule = getScheduleForSession(transaction.sessionId);
                   const appearance = getHistoryStatusAppearance(transaction.status);
                   const sessionTitle = schedule
@@ -526,7 +535,6 @@ export default function PraktikanPembayaranScreen() {
 
                   return (
                     <View
-                      key={transaction.id}
                       style={[
                         styles.historyCard,
                         { backgroundColor: theme.glassInput, borderColor: theme.border },
@@ -568,7 +576,8 @@ export default function PraktikanPembayaranScreen() {
                       </View>
                     </View>
                   );
-                })
+                  }}
+                />
               )}
             </>
           )}
@@ -632,47 +641,80 @@ export default function PraktikanPembayaranScreen() {
               )}
               {sandboxTransactions.length > 0 ? (
                 <View style={styles.transactionList}>
-                  <ThemedText type="smallBold">Status simulasi terbaru</ThemedText>
-                  {sandboxTransactions.map((transaction) => {
-                    const appearance = getSandboxStatusAppearance(transaction.status);
-                    const toneColor = appearance.tone === 'success'
-                      ? theme.success
-                      : appearance.tone === 'error'
-                        ? theme.danger
-                        : appearance.tone === 'warning'
-                          ? theme.warning
-                          : theme.textSecondary;
-                    return (
-                      <View
-                        key={transaction.id}
-                        style={[
-                          styles.sandboxTransaction,
-                          { borderTopColor: theme.border },
-                        ]}>
-                        <View style={styles.transactionTitle}>
-                          <ThemedText type="smallBold" style={styles.transactionId}>
-                            {transaction.orderId}
-                          </ThemedText>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Status simulasi terbaru"
+                    accessibilityState={{ expanded: sandboxTransactionsExpanded }}
+                    onPress={() =>
+                      setSandboxTransactionsExpanded((expanded) => !expanded)
+                    }
+                    style={({ pressed }) => [
+                      styles.transactionTitle,
+                      pressed && { opacity: 0.75 },
+                    ]}>
+                    <ThemedText type="smallBold">Status simulasi terbaru</ThemedText>
+                    <Ionicons
+                      name={
+                        sandboxTransactionsExpanded
+                          ? 'chevron-up'
+                          : 'chevron-down'
+                      }
+                      size={18}
+                      color={theme.textSecondary}
+                    />
+                  </Pressable>
+                  {sandboxTransactionsExpanded
+                    ? sandboxTransactions.map((transaction) => {
+                        const appearance = getSandboxStatusAppearance(
+                          transaction.status,
+                        );
+                        const toneColor = appearance.tone === 'success'
+                          ? theme.success
+                          : appearance.tone === 'error'
+                            ? theme.danger
+                            : appearance.tone === 'warning'
+                              ? theme.warning
+                              : theme.textSecondary;
+                        return (
                           <View
+                            key={transaction.id}
                             style={[
-                              styles.statusBadge,
-                              { backgroundColor: `${toneColor}18` },
+                              styles.sandboxTransaction,
+                              { borderTopColor: theme.border },
                             ]}>
-                            <Ionicons name={appearance.icon} size={15} color={toneColor} />
-                            <ThemedText type="smallBold" style={{ color: toneColor }}>
-                              {appearance.label}
+                            <View style={styles.transactionTitle}>
+                              <ThemedText
+                                type="smallBold"
+                                style={styles.transactionId}>
+                                {transaction.orderId}
+                              </ThemedText>
+                              <View
+                                style={[
+                                  styles.statusBadge,
+                                  { backgroundColor: `${toneColor}18` },
+                                ]}>
+                                <Ionicons
+                                  name={appearance.icon}
+                                  size={15}
+                                  color={toneColor}
+                                />
+                                <ThemedText
+                                  type="smallBold"
+                                  style={{ color: toneColor }}>
+                                  {appearance.label}
+                                </ThemedText>
+                              </View>
+                            </View>
+                            <ThemedText type="small" themeColor="textSecondary">
+                              Rp{transaction.amount.toLocaleString('id-ID')}
+                              {transaction.updatedAt
+                                ? ` · Diperbarui ${new Date(transaction.updatedAt).toLocaleString('id-ID')}`
+                                : ''}
                             </ThemedText>
                           </View>
-                        </View>
-                        <ThemedText type="small" themeColor="textSecondary">
-                          Rp{transaction.amount.toLocaleString('id-ID')}
-                          {transaction.updatedAt
-                            ? ` · Diperbarui ${new Date(transaction.updatedAt).toLocaleString('id-ID')}`
-                            : ''}
-                        </ThemedText>
-                      </View>
-                    );
-                  })}
+                        );
+                      })
+                    : null}
                 </View>
               ) : null}
             </View>

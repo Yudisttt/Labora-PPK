@@ -181,7 +181,7 @@ export default function AsistenPresensiScreen() {
                   <PaginatedCards
                     items={sessionParticipants}
                     keyExtractor={(participant) => participant.id}
-                    pageSize={8}
+                    pageSize={5}
                     renderItem={(participant) => {
                   const record = attendance.find((item) => item.sessionId === session.id && item.userId === participant.id);
                   const busy = manualBusyId === `${session.id}_${participant.id}`;

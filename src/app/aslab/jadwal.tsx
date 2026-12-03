@@ -12,6 +12,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AslabTokens } from '@/components/aslab-ui';
 import { DashboardCapsule } from '@/components/dashboard-ui';
+import { PaginatedCards } from '@/components/paginated-cards';
 import { SessionStatusBadge } from '@/components/session-status-badge';
 import { ThemedText } from '@/components/themed-text';
 import { Fonts, Spacing } from '@/constants/theme';
@@ -252,9 +253,12 @@ export default function AslabJadwalScreen() {
               </ThemedText>
             </View>
           ) : activeTab === 'riwayat' ? (
-            <View style={styles.list}>
-              {visibleHistory.map((row) => (
-                <View key={`${row.id}-${row.labGroupId}`} style={styles.card}>
+            <PaginatedCards
+              style={styles.list}
+              items={visibleHistory}
+              keyExtractor={(row) => `${row.id}-${row.labGroupId}`}
+              renderItem={(row) => (
+                <View style={styles.card}>
                   <View style={styles.cardTop}>
                     <View
                       style={[
@@ -304,13 +308,15 @@ export default function AslabJadwalScreen() {
                     </View>
                   </View>
                 </View>
-              ))}
-            </View>
+              )}
+            />
           ) : (
-            <View style={styles.list}>
-              {visibleRows.map((row) => (
+            <PaginatedCards
+              style={styles.list}
+              items={visibleRows}
+              keyExtractor={(row) => `${row.id}-${row.labGroupId}`}
+              renderItem={(row) => (
                 <View
-                  key={`${row.id}-${row.labGroupId}`}
                   style={[styles.card, row.isLive && styles.cardLive]}>
                   <View style={styles.cardTop}>
                     <View
@@ -374,8 +380,8 @@ export default function AslabJadwalScreen() {
                     </View>
                   </View>
                 </View>
-              ))}
-            </View>
+              )}
+            />
           )}
         </ScrollView>
 

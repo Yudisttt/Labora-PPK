@@ -5,6 +5,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { BackButton } from '@/components/back-button';
 import { PageHeaderCard } from '@/components/dashboard-ui';
+import { PaginatedCards } from '@/components/paginated-cards';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -76,7 +77,10 @@ export default function PaymentHistoryScreen() {
               </ThemedText>
             </ThemedView>
           ) : userHistory?.transactions.length ? (
-            userHistory.transactions.map((transaction) => {
+            <PaginatedCards
+              items={userHistory.transactions}
+              keyExtractor={(transaction) => transaction.id}
+              renderItem={(transaction) => {
               const schedule = getScheduleForSession(transaction.sessionId);
               const statusColor = transaction.status === 'success'
                 ? theme.success
@@ -105,7 +109,8 @@ export default function PaymentHistoryScreen() {
                   </ThemedText>
                 </ThemedView>
               );
-            })
+              }}
+            />
           ) : (
             <ThemedView type="backgroundElement" style={styles.notice}>
               <ThemedText type="smallBold">Belum ada transaksi</ThemedText>

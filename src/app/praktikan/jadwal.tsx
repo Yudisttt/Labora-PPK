@@ -460,7 +460,7 @@ export default function PraktikanJadwalScreen() {
               <PaginatedCards
                 items={periodSchedules}
                 keyExtractor={(schedule) => schedule.key}
-                pageSize={4}
+                pageSize={5}
                 renderItem={(schedule) => (
                 <View style={styles.agendaRow}>
                   <View style={styles.timeRail}>
@@ -537,19 +537,19 @@ export default function PraktikanJadwalScreen() {
                   </ThemedText>
                 </View>
               </View>
-              <ScrollView
+              <PaginatedCards
                 style={styles.enrolledLabScroll}
-                contentContainerStyle={styles.enrolledLabList}
-                showsVerticalScrollIndicator>
-                {myLabGroups.map((group) => (
-                  <View key={group.id} style={styles.enrolledCard}>
+                items={myLabGroups}
+                keyExtractor={(group) => group.id}
+                renderItem={(group) => (
+                  <View style={styles.enrolledCard}>
                     <ThemedText type="smallBold">{group.course}</ThemedText>
                     <ThemedText type="small" themeColor="textSecondary">
                       Kelas {group.className} · {group.name}
                     </ThemedText>
                   </View>
-                ))}
-              </ScrollView>
+                )}
+              />
             </ThemedView>
           </View>
         </Modal>
@@ -562,7 +562,14 @@ export default function PraktikanJadwalScreen() {
               const sessionStatus = session?.status ?? 'scheduled';
               return (
                 <ThemedView type="backgroundElement" style={[styles.detailSheet, { borderColor: theme.glassBorderHighlight, paddingBottom: insets.bottom + Spacing.three }]}>
-                  <View style={styles.sheetHandle} />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Tutup detail sesi"
+                    hitSlop={8}
+                    onPress={() => setSelectedSchedule(null)}
+                    style={styles.enrolledHandleButton}>
+                    <View style={styles.sheetHandle} />
+                  </Pressable>
                   <View style={styles.detailHeader}>
                     <View style={styles.historyTitleBlock}>
                       <ThemedText type="title">Detail Sesi</ThemedText>
@@ -586,9 +593,6 @@ export default function PraktikanJadwalScreen() {
                         ? 'Sesi telah ditutup.'
                         : 'Sesi belum dibuka oleh asisten.'}
                   </ThemedText>
-                  <Pressable onPress={() => setSelectedSchedule(null)} style={[styles.closeButton, { backgroundColor: theme.primary }]}>
-                    <ThemedText type="smallBold" style={{ color: theme.primaryText }}>Tutup</ThemedText>
-                  </Pressable>
                 </ThemedView>
               );
             })() : null}
@@ -676,7 +680,6 @@ const styles = StyleSheet.create({
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.two, borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: Spacing.one },
   detailLabel: { flex: 1 },
   detailValue: { flex: 1, textAlign: 'right' },
-  closeButton: { alignItems: 'center', justifyContent: 'center', minHeight: 48, borderRadius: 16, marginTop: Spacing.one },
   empty: { padding: Spacing.four, borderRadius: 24, gap: Spacing.two },
   pressed: { opacity: 0.8 },
 });

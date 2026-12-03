@@ -215,7 +215,7 @@ export default function AslabAnggotaScreen() {
               key={`${roleFilter}:${normalizeText(searchQuery)}`}
               items={visibleMembers}
               keyExtractor={(member) => member.id}
-              pageSize={10}
+              pageSize={5}
               renderItem={(member) => {
                 const group = groupsById.get(member.labGroupId);
                 return (
