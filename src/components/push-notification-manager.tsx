@@ -18,6 +18,13 @@ function openNotificationDestination(data?: { destination?: unknown }) {
     router.push('/praktikan/jadwal');
   } else if (destination === 'praktikan/izin') {
     router.push('/praktikan/izin');
+  } else if (
+    destination === 'praktikan/pembayaran' ||
+    destination === 'praktikan/riwayat-pembayaran'
+  ) {
+    router.navigate(
+      '/praktikan/pembayaran' as Parameters<typeof router.navigate>[0],
+    );
   }
 }
 
