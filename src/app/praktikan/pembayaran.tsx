@@ -32,6 +32,21 @@ function getSandboxStatusLabel(status: SandboxPaymentTransaction['status']) {
   }
 }
 
+function getSandboxStatusAppearance(status: SandboxPaymentTransaction['status']) {
+  switch (status) {
+    case 'success':
+      return { label: 'Berhasil', icon: 'checkmark-circle' as const, tone: 'success' as const };
+    case 'failed':
+      return { label: 'Gagal', icon: 'close-circle' as const, tone: 'error' as const };
+    case 'refunded':
+      return { label: 'Dikembalikan', icon: 'return-down-back' as const, tone: 'warning' as const };
+    case 'initiating':
+      return { label: 'Menyiapkan', icon: 'time' as const, tone: 'neutral' as const };
+    case 'pending':
+      return { label: 'Menunggu pembayaran', icon: 'hourglass' as const, tone: 'warning' as const };
+  }
+}
+
 export default function PraktikanPembayaranScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -57,9 +72,21 @@ export default function PraktikanPembayaranScreen() {
       const idToken = await getFirebaseIdToken();
       const checkout = await createSandboxCheckout(idToken);
       setSandboxMessage(
-        'Checkout Sandbox dibuka. Setelah selesai, kembali ke sini dan perbarui status uji.',
+        'Checkout simulasi dibuka. Status akan dicek lagi saat kamu kembali.',
       );
       await openMidtransCheckout(checkout.redirectUrl);
+      const transactions = await listSandboxPaymentTransactions(
+        await getFirebaseIdToken(),
+      );
+      setSandboxTransactions(transactions);
+      const latest = transactions.find(
+        (transaction) => transaction.orderId === checkout.orderId,
+      );
+      setSandboxMessage(
+        latest
+          ? `Status simulasi: ${getSandboxStatusLabel(latest.status)}. Jika masih menunggu, perbarui status beberapa saat lagi.`
+          : 'Checkout selesai, tetapi transaksi belum muncul. Coba perbarui status.',
+      );
     } catch (error) {
       setSandboxMessage(
         error instanceof Error
@@ -152,11 +179,11 @@ export default function PraktikanPembayaranScreen() {
                   size={20}
                   color={theme.primary}
                 />
-                <ThemedText type="subtitle">Uji pembayaran Sandbox</ThemedText>
+                <ThemedText type="subtitle">Simulasi bayar denda</ThemedText>
               </View>
               <ThemedText type="small" themeColor="textSecondary">
-                Khusus development: membuat transaksi uji Rp10.000. Tidak
-                menggunakan atau mengubah tagihan praktikum.
+                Simulasi Sandbox Rp10.000. Tidak membayar atau mengubah tagihan
+                praktikum sungguhan.
               </ThemedText>
               <Pressable
                 accessibilityRole="button"
@@ -170,7 +197,7 @@ export default function PraktikanPembayaranScreen() {
                 <ThemedText
                   type="smallBold"
                   style={{ color: theme.primaryText }}>
-                  {sandboxBusy ? 'Memproses…' : 'Buka checkout Sandbox'}
+                  {sandboxBusy ? 'Memproses…' : 'Simulasikan pembayaran Rp10.000'}
                 </ThemedText>
               </Pressable>
               <Pressable
@@ -194,48 +221,129 @@ export default function PraktikanPembayaranScreen() {
                   {sandboxMessage}
                 </ThemedText>
               )}
-              {sandboxTransactions.map((transaction) => (
-                <View
-                  key={transaction.id}
-                  style={[
-                    styles.sandboxTransaction,
-                    { borderTopColor: theme.border },
-                  ]}>
-                  <ThemedText type="smallBold">
-                    {transaction.orderId}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    Rp{transaction.amount.toLocaleString('id-ID')} ·{' '}
-                    {getSandboxStatusLabel(transaction.status)}
-                  </ThemedText>
+              {sandboxTransactions.length > 0 ? (
+                <View style={styles.transactionList}>
+                  <ThemedText type="smallBold">Status simulasi terbaru</ThemedText>
+                  {sandboxTransactions.map((transaction) => {
+                    const appearance = getSandboxStatusAppearance(transaction.status);
+                    const toneColor = appearance.tone === 'success'
+                      ? theme.success
+                      : appearance.tone === 'error'
+                        ? theme.danger
+                        : appearance.tone === 'warning'
+                          ? theme.warning
+                          : theme.textSecondary;
+                    return (
+                      <View
+                        key={transaction.id}
+                        style={[
+                          styles.sandboxTransaction,
+                          { borderTopColor: theme.border },
+                        ]}>
+                        <View style={styles.transactionTitle}>
+                          <ThemedText type="smallBold" style={styles.transactionId}>
+                            {transaction.orderId}
+                          </ThemedText>
+                          <View
+                            style={[
+                              styles.statusBadge,
+                              { backgroundColor: `${toneColor}18` },
+                            ]}>
+                            <Ionicons name={appearance.icon} size={15} color={toneColor} />
+                            <ThemedText type="smallBold" style={{ color: toneColor }}>
+                              {appearance.label}
+                            </ThemedText>
+                          </View>
+                        </View>
+                        <ThemedText type="small" themeColor="textSecondary">
+                          Rp{transaction.amount.toLocaleString('id-ID')}
+                          {transaction.updatedAt
+                            ? ` · Diperbarui ${new Date(transaction.updatedAt).toLocaleString('id-ID')}`
+                            : ''}
+                        </ThemedText>
+                      </View>
+                    );
+                  })}
                 </View>
-              ))}
+              ) : (
+                <ThemedText type="small" themeColor="textSecondary">
+                  Belum ada transaksi simulasi. Status pembayaran akan muncul di sini.
+                </ThemedText>
+              )}
             </View>
           )}
 
-          <View style={[styles.notice, { backgroundColor: theme.glassInput, borderColor: theme.border }]}>
-            <View style={[styles.icon, { backgroundColor: theme.successSoft }]}>
-              <Ionicons
-                name={activeView === 'bills' ? 'receipt-outline' : 'time-outline'}
-                size={22}
-                color={theme.primary}
-              />
-            </View>
-            <ThemedText type="subtitle" style={styles.noticeTitle}>
-              {activeView === 'bills' ? 'Tagihan belum tersedia' : 'Riwayat belum tersedia'}
-            </ThemedText>
-            <ThemedText themeColor="textSecondary" style={styles.noticeBody}>
-              {activeView === 'bills'
-                ? 'Daftar tagihan akan tampil setelah layanan pembayaran terhubung ke backend.'
-                : 'Transaksi yang sudah dibuat akan tercatat di sini setelah layanan pembayaran terhubung.'}
-            </ThemedText>
-            <View style={[styles.info, { backgroundColor: theme.warningSoft }]}>
-              <Ionicons name="information-circle-outline" size={18} color={theme.textSecondary} />
-              <ThemedText type="small" themeColor="textSecondary" style={styles.infoText}>
-                Pembayaran belum aktif. Jangan melakukan pembayaran di luar alur resmi aplikasi.
+          {activeView === 'bills' ? (
+            <View style={[styles.notice, { backgroundColor: theme.glassInput, borderColor: theme.border }]}>
+              <View style={[styles.icon, { backgroundColor: theme.successSoft }]}>
+                <Ionicons name="receipt-outline" size={22} color={theme.primary} />
+              </View>
+              <ThemedText type="subtitle" style={styles.noticeTitle}>
+                Tagihan denda belum terhubung
               </ThemedText>
+              <ThemedText themeColor="textSecondary" style={styles.noticeBody}>
+                Bagian ini belum menampilkan tagihan presensi asli. Tombol di atas hanya menjalankan transaksi simulasi Sandbox.
+              </ThemedText>
+              <View style={[styles.info, { backgroundColor: theme.warningSoft }]}>
+                <Ionicons name="information-circle-outline" size={18} color={theme.textSecondary} />
+                <ThemedText type="small" themeColor="textSecondary" style={styles.infoText}>
+                  Status simulasi tidak mengubah kehadiran maupun tagihan praktikum.
+                </ThemedText>
+              </View>
             </View>
-          </View>
+          ) : (
+            <View style={[styles.historyPanel, { backgroundColor: theme.glassInput, borderColor: theme.border }]}>
+              <View style={styles.sandboxHeading}>
+                <Ionicons name="time-outline" size={20} color={theme.primary} />
+                <ThemedText type="subtitle">Riwayat simulasi</ThemedText>
+              </View>
+              <ThemedText type="small" themeColor="textSecondary">
+                Tekan “Perbarui status transaksi uji” untuk mengambil status terakhir dari backend.
+              </ThemedText>
+              {sandboxTransactions.length === 0 && (
+                <ThemedText type="small" themeColor="textSecondary">
+                  Belum ada transaksi simulasi yang dimuat.
+                </ThemedText>
+              )}
+              {sandboxTransactions.map((transaction) => {
+                const appearance = getSandboxStatusAppearance(transaction.status);
+                const toneColor = appearance.tone === 'success'
+                  ? theme.success
+                  : appearance.tone === 'error'
+                    ? theme.danger
+                    : appearance.tone === 'warning'
+                      ? theme.warning
+                      : theme.textSecondary;
+                return (
+                  <View
+                    key={transaction.id}
+                    style={[
+                      styles.sandboxTransaction,
+                      { borderTopColor: theme.border },
+                    ]}>
+                    <View style={styles.transactionTitle}>
+                      <ThemedText type="smallBold" style={styles.transactionId}>
+                        Rp{transaction.amount.toLocaleString('id-ID')}
+                      </ThemedText>
+                      <View
+                        style={[
+                          styles.statusBadge,
+                          { backgroundColor: `${toneColor}18` },
+                        ]}>
+                        <Ionicons name={appearance.icon} size={15} color={toneColor} />
+                        <ThemedText type="smallBold" style={{ color: toneColor }}>
+                          {appearance.label}
+                        </ThemedText>
+                      </View>
+                    </View>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {transaction.orderId}
+                    </ThemedText>
+                  </View>
+                );
+              })}
+            </View>
+          )}
         </ScrollView>
       </SafeAreaView>
     </ThemedView>
@@ -279,6 +387,29 @@ const styles = StyleSheet.create({
     gap: Spacing.one,
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: Spacing.two,
+  },
+  transactionList: { gap: Spacing.one },
+  transactionTitle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+  },
+  transactionId: { flex: 1 },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  historyPanel: {
+    gap: Spacing.two,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 20,
+    padding: Spacing.three,
+    marginTop: Spacing.two,
   },
   segment: {
     flexDirection: 'row',
