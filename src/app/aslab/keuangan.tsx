@@ -8,9 +8,11 @@ import { AslabHeader, AslabTokens } from '@/components/aslab-ui';
 import { ThemedText } from '@/components/themed-text';
 import { Fonts, Spacing } from '@/constants/theme';
 import { subscribeFines, subscribePayments } from '@/services/finance';
+import { useApp } from '@/state/app-context';
 import type { Fine, Payment } from '@/types';
 import {
   buildFinanceSummary,
+  enrichFines,
   formatRupiah,
   type FinanceTimelineItem,
 } from '@/utils/finance-summary';
@@ -27,6 +29,7 @@ const HISTORY_LIMIT = 20;
 
 export default function AslabKeuanganScreen() {
   const insets = useSafeAreaInsets();
+  const { getUser, getScheduleForSession } = useApp();
 
   const [fines, setFines] = useState<Fine[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
@@ -47,9 +50,14 @@ export default function AslabKeuanganScreen() {
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
   }, []);
 
+  const enrichedFines = useMemo(
+    () => enrichFines(fines, getUser, getScheduleForSession),
+    [fines, getScheduleForSession, getUser],
+  );
+
   const summary = useMemo(
-    () => buildFinanceSummary(fines, payments),
-    [fines, payments],
+    () => buildFinanceSummary(enrichedFines, payments),
+    [enrichedFines, payments],
   );
 
   const isEmpty = summary.timeline.length === 0;
@@ -192,6 +200,23 @@ function SummaryCard({
 
 function HistoryRow({ item }: { item: FinanceTimelineItem }) {
   const isPaid = item.status === 'paid';
+  const isFailed = item.status === 'failed';
+  const isPending = item.status === 'pending';
+
+  const pillBg = isPaid
+    ? AslabTokens.primary
+    : isFailed
+      ? '#FDECEA'
+      : isPending
+        ? '#EFE6D2'
+        : AslabTokens.surfaceMuted;
+  const pillColor = isPaid
+    ? '#FFFFFF'
+    : isFailed
+      ? '#B42318'
+      : isPending
+        ? '#6D5421'
+        : AslabTokens.inkMuted;
 
   return (
     <View style={styles.row}>
@@ -201,13 +226,21 @@ function HistoryRow({ item }: { item: FinanceTimelineItem }) {
           {
             backgroundColor: isPaid
               ? AslabTokens.surfaceSoft
-              : AslabTokens.surfaceMuted,
+              : isFailed
+                ? '#FDECEA'
+                : AslabTokens.surfaceMuted,
           },
         ]}>
         <Ionicons
-          name={isPaid ? 'checkmark-circle' : 'alert-circle-outline'}
+          name={
+            isPaid
+              ? 'checkmark-circle'
+              : isPending
+                ? 'time-outline'
+                : 'alert-circle-outline'
+          }
           size={20}
-          color={isPaid ? AslabTokens.primary : AslabTokens.inkMuted}
+          color={isPaid ? AslabTokens.primary : isFailed ? '#B42318' : AslabTokens.inkMuted}
         />
       </View>
 
@@ -225,20 +258,8 @@ function HistoryRow({ item }: { item: FinanceTimelineItem }) {
 
       <View style={styles.rowRight}>
         <ThemedText style={styles.rowAmount}>{formatRupiah(item.amount)}</ThemedText>
-        <View
-          style={[
-            styles.statusPill,
-            {
-              backgroundColor: isPaid
-                ? AslabTokens.primary
-                : AslabTokens.surfaceMuted,
-            },
-          ]}>
-          <ThemedText
-            style={[
-              styles.statusPillText,
-              { color: isPaid ? '#FFFFFF' : AslabTokens.inkMuted },
-            ]}>
+        <View style={[styles.statusPill, { backgroundColor: pillBg }]}>
+          <ThemedText style={[styles.statusPillText, { color: pillColor }]}>
             {STATUS_LABEL[item.status]}
           </ThemedText>
         </View>
