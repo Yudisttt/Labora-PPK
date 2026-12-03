@@ -1,7 +1,11 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { StatusBar } from 'expo-status-bar';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useEffect, useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -10,20 +14,32 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
 import { Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/state/auth-context';
 
+const LABORA_LOGO = require('@/assets/images/labora-logo.png');
+const LANDING_WAVE_RADII = Array.from(
+  { length: 62 },
+  (_, index) => 18 + index * 6.1,
+);
+const SHEET_WAVE_RADII = Array.from(
+  { length: 98 },
+  (_, index) => 18 + index * 6.1,
+);
+
 export default function AuthScreen() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { currentUser, loading, error, signIn, register } = useAuth();
   const [isRegistering, setIsRegistering] = useState(false);
   const [showAuthForm, setShowAuthForm] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -43,6 +59,20 @@ export default function AuthScreen() {
       );
     }
   }, [currentUser, loading]);
+
+  useEffect(() => {
+    if (!showAuthForm) {
+      return;
+    }
+
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setShowAuthForm(false);
+      setFormError(null);
+      return true;
+    });
+
+    return () => subscription.remove();
+  }, [showAuthForm]);
 
   async function handleSubmit() {
     setFormError(null);
@@ -91,293 +121,415 @@ export default function AuthScreen() {
   }
 
   return (
-    <ThemedView
-      style={[
-        styles.screen,
-        !showAuthForm && {
-          backgroundImage: `linear-gradient(180deg, ${theme.glassInput} 0%, ${theme.background} 48%, rgba(136, 144, 99, 0.48) 100%)`,
-        },
-      ]}>
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={styles.screen}>
+      <StatusBar style="dark" />
+      <WaveBackdrop isSheet={showAuthForm} />
+
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        {!showAuthForm ? (
           <ScrollView
-            contentContainerStyle={styles.scrollContent}
-            keyboardShouldPersistTaps="handled">
-            {!showAuthForm ? (
-              <View
-                style={styles.landingPage}>
-                <View style={styles.landingCopy}>
-                  <ThemedText
-                    style={[styles.landingBrandText, { color: theme.primary }]}
-                    accessibilityRole="header">
-                    LABORA
-                  </ThemedText>
-                  <ThemedText
-                    style={[styles.landingTitle, { color: theme.primary }]}
-                    accessibilityRole="header">
-                    Praktikum lebih teratur
-                  </ThemedText>
-                  <ThemedText
-                    style={[styles.landingSubtitle, { color: theme.textSecondary }]}>
-                    Jadwal, izin, dan presensi dalam satu tempat
-                  </ThemedText>
-                </View>
+            contentContainerStyle={[
+              styles.landingScrollContent,
+              {
+                paddingTop: Math.max(insets.top + 36, 56),
+                paddingBottom: Math.max(insets.bottom + 32, 44),
+              },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}>
+            <View style={styles.landingPage}>
+              <ThemedText
+                style={styles.landingGreeting}
+                accessibilityRole="header">
+                Selamat Datang!
+              </ThemedText>
 
-                {error ? (
-                  <View
-                    accessibilityRole="alert"
-                    style={[
-                      styles.errorBox,
-                      {
-                        backgroundColor: theme.dangerSoft,
-                        borderColor: theme.danger,
-                      },
-                    ]}>
-                    <ThemedText type="small" style={{ color: theme.danger }}>
-                      {error}
-                    </ThemedText>
-                  </View>
-                ) : null}
-
-                <View style={styles.landingActions}>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => {
-                      setIsRegistering(true);
-                      setShowAuthForm(true);
-                    }}
-                    style={({ pressed }) => [
-                      styles.landingPrimaryButton,
-                      {
-                        backgroundColor: theme.primary,
-                        borderColor: theme.primary,
-                      },
-                      pressed && styles.dimmed,
-                    ]}>
-                    <ThemedText type="smallBold" style={{ color: theme.primaryText }}>
-                      BUAT AKUN
-                    </ThemedText>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => {
-                      setIsRegistering(false);
-                      setShowAuthForm(true);
-                    }}
-                    style={({ pressed }) => [
-                      styles.landingSecondaryButton,
-                      {
-                        backgroundColor: theme.glassCard,
-                        borderColor: theme.glassBorderHighlight,
-                      },
-                      pressed && styles.dimmed,
-                    ]}>
-                    <ThemedText type="smallBold" style={{ color: theme.primary }}>
-                      MASUK
-                    </ThemedText>
-                  </Pressable>
-                </View>
+              <View style={styles.landingLogoWrap}>
+                <Image
+                  source={LABORA_LOGO}
+                  contentFit="contain"
+                  transition={150}
+                  accessibilityLabel="Logo Labora"
+                  style={styles.landingLogo}
+                />
               </View>
-            ) : (
-              <View style={styles.formContent}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Kembali ke halaman awal"
-                  onPress={() => setShowAuthForm(false)}
-                  style={styles.formBackButton}>
-                  <Ionicons name="arrow-back" size={20} color={theme.primary} />
-                  <ThemedText type="smallBold" style={{ color: theme.primary }}>
-                    Kembali
-                  </ThemedText>
-                </Pressable>
-            {/* Tinted Green Glass Hero Banner */}
-            <View
-              style={[
-                styles.heroGlassCard,
-                {
-                  backgroundColor: theme.primary,
-                  borderColor: theme.primary,
-                },
-              ]}>
-              <ThemedText
-                type="title"
-                style={[styles.heroTitle, { color: theme.primaryText }]}>
-                Platform Praktikum
-              </ThemedText>
-              <ThemedText
-                style={[styles.heroSubtitle, { color: theme.primaryText }]}>
-                Masuk ke akunmu untuk mengelola jadwal dan kehadiran praktikum.
-              </ThemedText>
-            </View>
 
-            {/* Tinted Glass Form Card */}
-            <View
-              style={[
-                styles.glassFormCard,
-                {
-                  backgroundColor: theme.glassCard,
-                  borderColor: theme.glassBorder,
-                },
-              ]}>
-              <View style={styles.cardTopHighlight} />
-              <View style={styles.heading}>
-                <ThemedText type="subtitle" style={styles.headingTitle}>
-                  {isRegistering ? 'Buat Akun Praktikan' : 'Selamat Datang'}
+              <View style={styles.landingCopy}>
+                <ThemedText style={styles.landingCopyLead}>
+                  Selamat Datang di Labora!
                 </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {isRegistering
-                    ? 'Lengkapi data identitas untuk mendaftar praktikum.'
-                    : 'Masuk menggunakan email dan kata sandi.'}
+                <ThemedText style={styles.landingCopyBody}>
+                  Kelola jadwal dan presensi praktikum mu disini!
+                </ThemedText>
+                <ThemedText style={styles.landingCopySub}>
+                  The choice is yours: Log in or create an account.
                 </ThemedText>
               </View>
 
-              {error || formError ? (
+              {error ? (
                 <View
                   accessibilityRole="alert"
                   style={[
                     styles.errorBox,
-                    { backgroundColor: theme.dangerSoft, borderColor: theme.danger },
+                    {
+                      backgroundColor: theme.dangerSoft,
+                      borderColor: theme.danger,
+                    },
                   ]}>
-                  <ThemedText type="small" style={{ color: theme.danger, fontWeight: '600' }}>
-                    {formError ?? error}
+                  <ThemedText type="small" style={{ color: theme.danger }}>
+                    {error}
                   </ThemedText>
                 </View>
               ) : null}
 
-              {isRegistering ? (
-                <>
-                  <AuthInput
-                    label="Nama lengkap"
-                    value={name}
-                    onChangeText={setName}
-                    placeholder="Nama sesuai identitas"
-                    autoCapitalize="words"
-                    theme={theme}
-                  />
-                  <AuthInput
-                    label="Nomor identitas"
-                    value={identityNumber}
-                    onChangeText={setIdentityNumber}
-                    placeholder="NIM"
-                    autoCapitalize="characters"
-                    theme={theme}
-                  />
-                  <AuthInput
-                    label="Program studi"
-                    value={program}
-                    onChangeText={setProgram}
-                    placeholder="Contoh: Informatika"
-                    autoCapitalize="words"
-                    theme={theme}
-                  />
-                </>
-              ) : null}
-
-              <AuthInput
-                label="Email"
-                value={email}
-                onChangeText={setEmail}
-                placeholder="nama@email.com"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoComplete="email"
-                theme={theme}
-              />
-              <AuthInput
-                label="Kata sandi"
-                value={password}
-                onChangeText={setPassword}
-                placeholder="Minimal 6 karakter"
-                secureTextEntry
-                autoCapitalize="none"
-                autoComplete={isRegistering ? 'new-password' : 'password'}
-                theme={theme}
-              />
-
-              <Pressable
-                accessibilityRole="button"
-                disabled={submitting || loading}
-                onPress={handleSubmit}
-                style={({ pressed }) => [
-                  styles.submit,
-                  { backgroundColor: theme.primary },
-                  (pressed || submitting || loading) && styles.dimmed,
-                ]}>
-                {submitting || loading ? (
-                  <ActivityIndicator color={theme.primaryText} />
-                ) : (
-                  <ThemedText
-                    type="smallBold"
-                    style={{ color: theme.primaryText }}>
-                    {isRegistering ? 'Daftar sebagai praktikan' : 'Masuk'}
+              <View style={styles.landingActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setIsRegistering(true);
+                    setFormError(null);
+                    setShowAuthForm(true);
+                  }}
+                  style={({ pressed }) => [
+                    styles.landingCreateButton,
+                    pressed && styles.dimmed,
+                  ]}>
+                  <ThemedText style={styles.landingCreateButtonText}>
+                    Create Account
                   </ThemedText>
-                )}
-              </Pressable>
+                </Pressable>
 
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setIsRegistering(false);
+                    setFormError(null);
+                    setShowAuthForm(true);
+                  }}
+                  style={({ pressed }) => [
+                    styles.landingLoginButton,
+                    pressed && styles.dimmed,
+                  ]}>
+                  <ThemedText style={styles.landingLoginButtonText}>
+                    Log In
+                  </ThemedText>
+                </Pressable>
+              </View>
+            </View>
+          </ScrollView>
+        ) : (
+          <View style={styles.sheetScreenContainer}>
+            {/* Area gelombang atas dengan tinggi proporsional agar sheet konsisten seperti swipe-up */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Kembali ke halaman awal"
+              onPress={() => {
+                setShowAuthForm(false);
+                setFormError(null);
+              }}
+              style={[
+                styles.sheetTopSpacer,
+                {
+                  minHeight: Math.max(insets.top + 108, 148),
+                },
+              ]}
+            />
+
+            {/* Panel Bottom Sheet berukuran seragam untuk Login & Sign Up */}
+            <View style={styles.bottomSheet}>
+              <LinearGradient
+                colors={[
+                  'rgba(232, 232, 223, 0.92)',
+                  'rgba(225, 226, 214, 0.95)',
+                  'rgba(234, 233, 224, 0.98)',
+                ]}
+                locations={[0, 0.5, 1]}
+                style={StyleSheet.absoluteFill}
+              />
+
+              {/* Watermark logo samar tepat di tengah belakang form */}
+              <View pointerEvents="none" style={styles.sheetWatermarkWrap}>
+                <Image
+                  source={LABORA_LOGO}
+                  contentFit="contain"
+                  blurRadius={2}
+                  style={styles.sheetWatermarkImage}
+                />
+              </View>
+
+              {/* Garis handle atas */}
               <Pressable
                 accessibilityRole="button"
-                disabled={submitting}
+                accessibilityLabel="Tutup formulir dan kembali"
+                hitSlop={14}
                 onPress={() => {
-                  setIsRegistering((previous) => !previous);
+                  setShowAuthForm(false);
                   setFormError(null);
                 }}
-                style={styles.modeToggle}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {isRegistering ? 'Sudah punya akun? ' : 'Belum punya akun? '}
-                </ThemedText>
-                <ThemedText type="smallBold" style={{ color: theme.primary }}>
-                  {isRegistering ? 'Masuk' : 'Daftar'}
-                </ThemedText>
+                style={styles.handleButton}>
+                <View style={styles.handleBar} />
               </Pressable>
 
-              {isRegistering ? (
-                <ThemedText
-                  type="small"
-                  themeColor="textSecondary"
-                  style={styles.assistantNote}>
-                  Akun asisten disiapkan oleh pengelola agar peran tidak dapat
-                  diklaim sendiri.
-                </ThemedText>
-              ) : null}
+              <ScrollView
+                bounces={false}
+                style={styles.sheetScrollView}
+                contentContainerStyle={[
+                  styles.sheetScrollContent,
+                  {
+                    paddingTop: isRegistering ? 12 : 24,
+                    paddingBottom: Math.max(insets.bottom + 28, 36),
+                  },
+                ]}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}>
+                <View
+                  style={[
+                    styles.formInner,
+                    !isRegistering && styles.formInnerLogin,
+                  ]}>
+                  <View style={styles.heading}>
+                    <ThemedText
+                      accessibilityRole="header"
+                      style={styles.headingTitle}>
+                      {isRegistering ? 'Create Your Account' : 'Welcome Back'}
+                    </ThemedText>
+                    <ThemedText style={styles.headingSubtitle}>
+                      {isRegistering
+                        ? 'Buat akun mu dan kelola jadwal dan presensi praktikum mu!'
+                        : 'Siap untuk melanjutkan praktikum?'}
+                    </ThemedText>
+                  </View>
+
+                  {error || formError ? (
+                    <View
+                      accessibilityRole="alert"
+                      style={[
+                        styles.errorBox,
+                        {
+                          backgroundColor: theme.dangerSoft,
+                          borderColor: theme.danger,
+                        },
+                      ]}>
+                      <ThemedText
+                        type="small"
+                        style={{ color: theme.danger, fontWeight: '600' }}>
+                        {formError ?? error}
+                      </ThemedText>
+                    </View>
+                  ) : null}
+
+                  <View
+                    style={[
+                      styles.inputsStack,
+                      !isRegistering && styles.inputsStackLogin,
+                    ]}>
+                    {isRegistering ? (
+                      <>
+                        <AuthInput
+                          value={name}
+                          onChangeText={setName}
+                          placeholder="Enter full name"
+                          autoCapitalize="words"
+                        />
+                        <AuthInput
+                          value={identityNumber}
+                          onChangeText={setIdentityNumber}
+                          placeholder="Nomor identitas (NIM)"
+                          autoCapitalize="characters"
+                        />
+                        <AuthInput
+                          value={program}
+                          onChangeText={setProgram}
+                          placeholder="Program studi (cth: Informatika)"
+                          autoCapitalize="words"
+                        />
+                      </>
+                    ) : null}
+
+                    <AuthInput
+                      value={email}
+                      onChangeText={setEmail}
+                      placeholder="Enter email"
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                      autoComplete="email"
+                    />
+                    <AuthInput
+                      value={password}
+                      onChangeText={setPassword}
+                      placeholder={
+                        isRegistering
+                          ? 'Enter password (min. 6 karakter)'
+                          : 'Password'
+                      }
+                      secureTextEntry={!showPassword}
+                      autoCapitalize="none"
+                      autoComplete={isRegistering ? 'new-password' : 'password'}
+                      rightAccessory={
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            showPassword
+                              ? 'Sembunyikan kata sandi'
+                              : 'Tampilkan kata sandi'
+                          }
+                          hitSlop={10}
+                          onPress={() => setShowPassword((prev) => !prev)}
+                          style={styles.eyeButton}>
+                          <Ionicons
+                            name={
+                              showPassword ? 'eye-off-outline' : 'eye-outline'
+                            }
+                            size={20}
+                            color="#9AA093"
+                          />
+                        </Pressable>
+                      }
+                    />
+                  </View>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={submitting || loading}
+                    onPress={handleSubmit}
+                    style={({ pressed }) => [
+                      styles.submitShadowWrap,
+                      (pressed || submitting || loading) && styles.dimmed,
+                    ]}>
+                    <LinearGradient
+                      colors={['#DFCEBB', '#B0AC95', '#6E7559']}
+                      locations={[0, 0.48, 1]}
+                      start={{ x: 0, y: 0.5 }}
+                      end={{ x: 1, y: 0.5 }}
+                      style={styles.submitGradient}>
+                      {submitting || loading ? (
+                        <ActivityIndicator color="#1F2418" />
+                      ) : (
+                        <ThemedText style={styles.submitText}>
+                          {isRegistering ? 'Get Started' : 'Log In'}
+                        </ThemedText>
+                      )}
+                    </LinearGradient>
+                  </Pressable>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={submitting}
+                    onPress={() => {
+                      setIsRegistering((previous) => !previous);
+                      setFormError(null);
+                    }}
+                    style={styles.modeToggle}>
+                    <ThemedText style={styles.modeToggleLabel}>
+                      {isRegistering
+                        ? 'Already have an account? '
+                        : "Don't have an account? "}
+                    </ThemedText>
+                    <ThemedText style={styles.modeToggleAction}>
+                      {isRegistering ? 'Log In' : 'Sign Up'}
+                    </ThemedText>
+                  </Pressable>
+
+                  {isRegistering ? (
+                    <ThemedText style={styles.assistantNote}>
+                      Akun asisten disiapkan oleh pengelola agar peran tidak
+                      dapat diklaim sendiri.
+                    </ThemedText>
+                  ) : null}
+                </View>
+              </ScrollView>
             </View>
-              </View>
-            )}
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </SafeAreaView>
-    </ThemedView>
+          </View>
+        )}
+      </KeyboardAvoidingView>
+    </View>
   );
 }
 
-type Theme = ReturnType<typeof useTheme>;
+function WaveBackdrop({ isSheet }: { isSheet: boolean }) {
+  const radii = isSheet ? SHEET_WAVE_RADII : LANDING_WAVE_RADII;
 
-function AuthInput({
-  label,
-  theme,
-  ...props
-}: {
-  label: string;
-  theme: Theme;
-} & React.ComponentProps<typeof TextInput>) {
   return (
-    <View style={styles.inputGroup}>
-      <ThemedText type="smallBold" style={styles.inputLabel}>{label}</ThemedText>
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <LinearGradient
+        colors={
+          isSheet
+            ? ['#9EA681', '#838C63', '#7B845B', '#C9CDB8']
+            : ['#D6DAC7', '#C6CCB2', '#DAD8C8', '#ECE8DF']
+        }
+        locations={isSheet ? [0, 0.34, 0.64, 1] : [0, 0.44, 0.76, 1]}
+        start={{ x: 0.15, y: 0 }}
+        end={{ x: 0.85, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+
+      <LinearGradient
+        colors={
+          isSheet
+            ? [
+                'rgba(66, 74, 40, 0.22)',
+                'rgba(235, 232, 222, 0.06)',
+                'rgba(245, 241, 232, 0.30)',
+              ]
+            : [
+                'rgba(255, 255, 255, 0.28)',
+                'rgba(148, 157, 116, 0.20)',
+                'rgba(255, 252, 246, 0.48)',
+              ]
+        }
+        locations={[0, 0.58, 1]}
+        start={{ x: 0, y: 0.15 }}
+        end={{ x: 1, y: 0.95 }}
+        style={StyleSheet.absoluteFill}
+      />
+
       <View
         style={[
-          styles.inputContainer,
-          {
-            backgroundColor: theme.glassInput,
-            borderColor: theme.glassBorder,
-          },
+          styles.waveSvgWrap,
+          isSheet && styles.waveSvgWrapSheet,
         ]}>
-        <TextInput
-          {...props}
-          placeholderTextColor="#7F735B"
-          style={[styles.input, { color: theme.text }]}
-        />
+        <Svg
+          width="100%"
+          height="100%"
+          viewBox={isSheet ? '0 0 390 620' : '0 0 390 420'}
+          preserveAspectRatio="xMidYMin slice">
+          {radii.map((radius) => (
+            <Circle
+              key={radius}
+              cx={218}
+              cy={-26}
+              r={radius}
+              fill="none"
+              stroke={
+                isSheet
+                  ? 'rgba(62, 70, 37, 0.52)'
+                  : 'rgba(98, 107, 68, 0.56)'
+              }
+              strokeWidth={1.55}
+            />
+          ))}
+        </Svg>
       </View>
+    </View>
+  );
+}
+
+function AuthInput({
+  rightAccessory,
+  ...props
+}: {
+  rightAccessory?: React.ReactNode;
+} & ComponentProps<typeof TextInput>) {
+  return (
+    <View style={styles.inputContainer}>
+      <TextInput
+        {...props}
+        placeholderTextColor="#A0A498"
+        style={styles.input}
+      />
+      {rightAccessory}
     </View>
   );
 }
@@ -385,195 +537,303 @@ function AuthInput({
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-  },
-  safeArea: {
-    flex: 1,
+    backgroundColor: '#D6DAC7',
   },
   flex: {
     flex: 1,
   },
-  scrollContent: {
+  waveSvgWrap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: '48%',
+    minHeight: 330,
+    maxHeight: 440,
+  },
+  waveSvgWrapSheet: {
+    height: '72%',
+    minHeight: 540,
+    maxHeight: 720,
+  },
+  landingScrollContent: {
     flexGrow: 1,
     paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.four,
-    paddingBottom: Spacing.six,
-    gap: Spacing.four,
+    justifyContent: 'center',
   },
   landingPage: {
     width: '100%',
-    maxWidth: 420,
-    minHeight: 640,
+    maxWidth: 380,
     alignSelf: 'center',
-    justifyContent: 'center',
-    gap: Spacing.five,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.three,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.four,
   },
-  landingBrandText: {
+  landingGreeting: {
     fontFamily: Fonts.bold,
-    fontSize: 30,
+    fontSize: 28,
     lineHeight: 36,
-    letterSpacing: -0.6,
+    color: '#4B3B1B',
+    textAlign: 'center',
+    marginTop: Spacing.two,
+    marginBottom: Spacing.three,
+  },
+  landingLogoWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: Spacing.two,
+  },
+  landingLogo: {
+    width: 172,
+    height: 212,
   },
   landingCopy: {
     alignItems: 'center',
-    gap: Spacing.three,
+    gap: 3,
     paddingHorizontal: Spacing.two,
+    marginTop: Spacing.two,
   },
-  landingTitle: {
-    maxWidth: 340,
+  landingCopyLead: {
     fontFamily: Fonts.semiBold,
-    fontSize: 18,
-    lineHeight: 25,
-    letterSpacing: 0,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: '#25291C',
     textAlign: 'center',
   },
-  landingSubtitle: {
-    maxWidth: 300,
+  landingCopyBody: {
+    fontFamily: Fonts.medium,
+    fontSize: 12,
+    lineHeight: 18,
+    color: '#2B3020',
+    textAlign: 'center',
+  },
+  landingCopySub: {
     fontFamily: Fonts.regular,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 12,
+    lineHeight: 18,
+    color: '#343A28',
     textAlign: 'center',
   },
   landingActions: {
     width: '100%',
-    maxWidth: 300,
+    maxWidth: 320,
     alignSelf: 'center',
-    gap: Spacing.two,
+    gap: 14,
+    marginTop: Spacing.two,
   },
-  landingPrimaryButton: {
-    minHeight: 52,
+  landingCreateButton: {
+    minHeight: 50,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 26,
-    borderWidth: 1.5,
     shadowColor: '#354024',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.2,
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.14,
     shadowRadius: 10,
-    elevation: 4,
+    elevation: 3,
   },
-  landingSecondaryButton: {
-    minHeight: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 26,
-    borderWidth: 1.5,
-  },
-  formContent: {
-    width: '100%',
-    maxWidth: 480,
-    alignSelf: 'center',
-    gap: Spacing.three,
-  },
-  formBackButton: {
-    alignSelf: 'flex-start',
-    minHeight: 40,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.one,
-    paddingHorizontal: Spacing.one,
-  },
-  heroGlassCard: {
-    width: '100%',
-    maxWidth: 480,
-    alignSelf: 'center',
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.five,
-    paddingTop: Spacing.five,
-    paddingBottom: Spacing.five,
-    borderTopLeftRadius: 42,
-    borderTopRightRadius: 42,
-    borderBottomLeftRadius: 42,
-    borderBottomRightRadius: 92,
-    borderWidth: 1.5,
-  },
-  heroTitle: {
-    maxWidth: 520,
-    fontSize: 34,
-    lineHeight: 42,
-  },
-  heroSubtitle: {
+  landingCreateButtonText: {
+    fontFamily: Fonts.semiBold,
     fontSize: 14,
     lineHeight: 20,
-    opacity: 0.9,
+    color: '#22261A',
   },
-  glassFormCard: {
-    width: '100%',
-    maxWidth: 480,
-    alignSelf: 'center',
-    padding: Spacing.five,
-    gap: Spacing.three,
-    borderRadius: 28,
-    borderWidth: 1.5,
-    position: 'relative',
-    overflow: 'hidden',
-  },
-  cardTopHighlight: {
-    position: 'absolute',
-    top: 0,
-    left: 20,
-    right: 20,
-    height: 1.5,
-    backgroundColor: '#F7F1E7',
-  },
-  heading: {
-    gap: Spacing.one,
-    paddingBottom: Spacing.one,
-  },
-  headingTitle: {
-    fontSize: 26,
-    lineHeight: 34,
-  },
-  errorBox: {
-    padding: Spacing.three,
-    borderRadius: Spacing.two,
-    borderWidth: 1,
-  },
-  inputGroup: {
-    gap: Spacing.one,
-  },
-  inputLabel: {
-    fontSize: 13,
-  },
-  inputContainer: {
-    minHeight: 52,
-    paddingHorizontal: Spacing.three,
-    borderWidth: 1.5,
-    borderRadius: 16,
+  landingLoginButton: {
+    minHeight: 50,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: 1.2,
+    borderColor: 'rgba(255, 255, 255, 0.78)',
+    alignItems: 'center',
     justifyContent: 'center',
   },
+  landingLoginButtonText: {
+    fontFamily: Fonts.medium,
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#272C1E',
+  },
+  sheetScreenContainer: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 500,
+    alignSelf: 'center',
+  },
+  sheetTopSpacer: {
+    height: '24%',
+    width: '100%',
+  },
+  bottomSheet: {
+    flex: 1,
+    width: '100%',
+    borderTopLeftRadius: 34,
+    borderTopRightRadius: 34,
+    borderTopWidth: 1.5,
+    borderLeftWidth: 0.5,
+    borderRightWidth: 0.5,
+    borderColor: 'rgba(255, 255, 255, 0.65)',
+    overflow: 'hidden',
+    backgroundColor: '#E5E6DC',
+    shadowColor: '#252B1B',
+    shadowOffset: { width: 0, height: -6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  sheetWatermarkWrap: {
+    position: 'absolute',
+    top: 64,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  sheetWatermarkImage: {
+    width: 172,
+    height: 212,
+    opacity: 0.14,
+  },
+  handleButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 14,
+    paddingBottom: 8,
+  },
+  handleBar: {
+    width: 96,
+    height: 3.5,
+    borderRadius: 999,
+    backgroundColor: '#2B3022',
+  },
+  sheetScrollView: {
+    flex: 1,
+  },
+  sheetScrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: 26,
+  },
+  formInner: {
+    width: '100%',
+    maxWidth: 400,
+    alignSelf: 'center',
+    gap: 16,
+  },
+  formInnerLogin: {
+    gap: 22,
+  },
+  heading: {
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 2,
+  },
+  headingTitle: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 22,
+    lineHeight: 29,
+    color: '#1E2218',
+    textAlign: 'center',
+  },
+  headingSubtitle: {
+    fontFamily: Fonts.regular,
+    fontSize: 12,
+    lineHeight: 18,
+    color: '#464C3B',
+    textAlign: 'center',
+    maxWidth: 280,
+  },
+  errorBox: {
+    width: '100%',
+    padding: Spacing.three,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  inputsStack: {
+    gap: 12,
+  },
+  inputsStackLogin: {
+    marginTop: 45,
+    gap: 16,
+  },
+  inputContainer: {
+    minHeight: 48,
+    borderRadius: 13,
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    overflow: 'hidden',
+    shadowColor: '#354024',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 1,
+  },
   input: {
-    fontSize: 15,
-    paddingVertical: 10,
+    flex: 1,
+    fontFamily: Fonts.regular,
+    fontSize: 13.5,
+    color: '#23281C',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     backgroundColor: 'transparent',
     ...(Platform.OS === 'web'
       ? ({ outlineStyle: 'none' } as unknown as object)
       : {}),
   },
-  submit: {
-    minHeight: 54,
+  eyeButton: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  submitShadowWrap: {
+    marginTop: 4,
+    borderRadius: 999,
+    shadowColor: '#354024',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  submitGradient: {
+    minHeight: 48,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 18,
-    marginTop: Spacing.two,
-    borderWidth: 1.5,
-    borderColor: '#889063',
+    paddingHorizontal: Spacing.four,
+  },
+  submitText: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#1E2218',
   },
   modeToggle: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    minHeight: 44,
-    paddingVertical: Spacing.one,
+    minHeight: 36,
+    marginTop: 2,
   },
-  assistantNote: {
-    textAlign: 'center',
+  modeToggleLabel: {
+    fontFamily: Fonts.regular,
     fontSize: 12,
     lineHeight: 18,
-    marginTop: Spacing.one,
+    color: '#3D4233',
+  },
+  modeToggleAction: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 12,
+    lineHeight: 18,
+    color: '#1E2218',
+  },
+  assistantNote: {
+    fontFamily: Fonts.regular,
+    textAlign: 'center',
+    fontSize: 11.5,
+    lineHeight: 17,
+    color: '#555B49',
   },
   dimmed: {
-    opacity: 0.65,
+    opacity: 0.68,
   },
 });
