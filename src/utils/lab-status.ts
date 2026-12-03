@@ -344,7 +344,12 @@ export function getScheduleOverview(
   const ongoingIds = new Set(ongoing.map((row) => row.id));
 
   const upcoming = rows
-    .filter((row) => row.date > today && !ongoingIds.has(row.id))
+    .filter(
+      (row) =>
+        row.date >= today &&
+        !ongoingIds.has(row.id) &&
+        row.sessionStatus !== 'closed',
+    )
     .filter((row) => (range ? isWithinPeriod(row.date, range) : true))
     .filter((row) => (range ? row.date <= range.end : true))
     .sort((a, b) =>

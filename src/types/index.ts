@@ -124,6 +124,8 @@ export type Laboratory = {
 export type Course = {
   id: string;
   name: string;
+  /** Jumlah pertemuan praktikum standar untuk mata kuliah ini. */
+  meetingCount?: number;
   createdAt?: string;
 };
 

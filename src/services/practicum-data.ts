@@ -97,28 +97,26 @@ function parseParticipant(id: string, value: Record<string, unknown>) {
 
 function parseSchedule(id: string, value: Record<string, unknown>) {
   if (
-    typeof value.classId !== 'string' ||
     typeof value.praktikum !== 'string' ||
     typeof value.kelas !== 'string' ||
     typeof value.ruang !== 'string' ||
     typeof value.date !== 'string' ||
     typeof value.startTime !== 'string' ||
-    typeof value.endTime !== 'string' ||
-    typeof value.assistantId !== 'string'
+    typeof value.endTime !== 'string'
   ) {
     return null;
   }
 
   const schedule: PracticumSchedule = {
     id,
-    classId: value.classId,
+    classId: typeof value.classId === 'string' ? value.classId : '',
     praktikum: value.praktikum,
     kelas: value.kelas,
     ruang: value.ruang,
     date: value.date,
     startTime: value.startTime,
     endTime: value.endTime,
-    assistantId: value.assistantId,
+    assistantId: typeof value.assistantId === 'string' ? value.assistantId : '',
     status:
       value.status === 'rescheduled'
         ? 'rescheduled'
@@ -738,6 +736,29 @@ export async function createWeeklyScheduleSeries(
   return { seriesId, meetingCount: count };
 }
 
+export async function replaceLabGroupScheduleSeries(
+  labGroupId: string,
+  input: ScheduleInput,
+  meetingCount: number,
+) {
+  const db = getFirebaseDb();
+  const existingSnapshot = await getDocs(
+    query(collection(db, 'schedules'), where('labGroupId', '==', labGroupId)),
+  );
+
+  const refsToDelete: DocumentReference[] = [];
+  existingSnapshot.docs.forEach((item) => {
+    refsToDelete.push(item.ref);
+    refsToDelete.push(doc(db, 'sessions', `session_${item.id}`));
+  });
+
+  if (refsToDelete.length > 0) {
+    await deleteDocumentRefs(db, refsToDelete);
+  }
+
+  return createWeeklyScheduleSeries(input, meetingCount);
+}
+
 export async function createSeriesMeeting(
   input: ScheduleInput,
   seriesId: string,
@@ -816,6 +837,11 @@ export async function rescheduleMeeting(
   });
   batch.set(replacementRef, {
     ...input,
+    ...(input.labGroupId
+      ? {}
+      : typeof originalData.labGroupId === 'string'
+        ? { labGroupId: originalData.labGroupId }
+        : {}),
     status: 'scheduled',
     ...(typeof originalData.seriesId === 'string'
       ? {

@@ -55,11 +55,23 @@ service cloud.firestore {
         && getAfter(path).data.assistantId == request.auth.uid;
     }
 
+    function isLabGroupAsprak(labGroupId) {
+      let memberPath = /databases/$(database)/documents/labMembers/$(labGroupId + '_' + request.auth.uid);
+      return isAssistant()
+        && labGroupId is string
+        && labGroupId.size() > 0
+        && exists(memberPath)
+        && get(memberPath).data.role == 'asprak';
+    }
+
     function ownsSchedule(scheduleId) {
       let path = /databases/$(database)/documents/schedules/$(scheduleId);
       return isAssistant()
         && exists(path)
-        && get(path).data.assistantId == request.auth.uid;
+        && (
+          get(path).data.assistantId == request.auth.uid
+          || (('labGroupId' in get(path).data) && isLabGroupAsprak(get(path).data.labGroupId))
+        );
     }
 
     function ownsScheduleForSession(session) {
@@ -96,17 +108,15 @@ service cloud.firestore {
 
     function validSchedule(data) {
       return data.keys().hasAll([
-          'classId', 'praktikum', 'kelas', 'ruang', 'date',
-          'startTime', 'endTime', 'assistantId'
+          'praktikum', 'kelas', 'ruang', 'date',
+          'startTime', 'endTime'
         ])
-        && data.classId is string
         && data.praktikum is string
         && data.kelas is string
         && data.ruang is string
         && data.date is string
         && data.startTime is string
-        && data.endTime is string
-        && data.assistantId == request.auth.uid;
+        && data.endTime is string;
     }
 
     match /users/{uid} {
@@ -154,11 +164,19 @@ service cloud.firestore {
             && exists(/databases/$(database)/documents/labMembers/$(resource.data.labGroupId + '_' + request.auth.uid)))
         ));
       allow create: if validSchedule(request.resource.data)
-        && ownsClassAfter(request.resource.data.classId);
-      allow update: if ownsSchedule(scheduleId)
-        && validSchedule(request.resource.data)
-        && ownsClass(request.resource.data.classId);
-      allow delete: if ownsSchedule(scheduleId);
+        && (
+          isAslab()
+          || (isAssistant()
+            && request.resource.data.originalScheduleId is string
+            && ownsSchedule(request.resource.data.originalScheduleId))
+        );
+      allow update: if isAslab()
+        || (ownsSchedule(scheduleId)
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'replacementScheduleId', 'updatedAt'])
+          && request.resource.data.status == 'rescheduled'
+          && request.resource.data.replacementScheduleId is string);
+      allow delete: if isAslab();
     }
 
     // Koordinat dan radius presensi laboratorium. Dibaca semua pengguna yang
@@ -190,7 +208,11 @@ service cloud.firestore {
       allow create, update: if isAslab()
         && request.resource.data.keys().hasAll(['name'])
         && request.resource.data.name is string
-        && request.resource.data.name.size() > 0;
+        && request.resource.data.name.size() > 0
+        && (!('meetingCount' in request.resource.data)
+          || (request.resource.data.meetingCount is int
+            && request.resource.data.meetingCount >= 1
+            && request.resource.data.meetingCount <= 200));
       allow delete: if isAslab();
     }
 
@@ -348,7 +370,11 @@ service cloud.firestore {
       let session = get(/databases/$(database)/documents/sessions/$(sessionId)).data;
       let scheduleId = session.scheduleId;
       let schedule = get(/databases/$(database)/documents/schedules/$(scheduleId)).data;
-      return isEnrolled(schedule.classId, uid);
+      return isEnrolled(schedule.classId, uid)
+        || (('labGroupId' in schedule)
+          && schedule.labGroupId is string
+          && schedule.labGroupId.size() > 0
+          && exists(/databases/$(database)/documents/labMembers/$(schedule.labGroupId + '_' + uid)));
     }
 
     function validExcusedAttendance(attendanceId, data) {
@@ -376,7 +402,8 @@ service cloud.firestore {
     match /sessions/{sessionId} {
       // Session status is public to signed-in app users; it contains no personal data.
       allow read: if isKnownUser();
-      allow create: if isAssistant()
+      allow create: if (isAslab()
+          || (isAssistant() && ownsSchedule(request.resource.data.scheduleId)))
         && request.resource.data.keys().hasOnly([
           'scheduleId', 'status', 'openedAt', 'closedAt'
         ])
@@ -385,8 +412,7 @@ service cloud.firestore {
         ])
         && request.resource.data.status == 'scheduled'
         && request.resource.data.openedAt == null
-        && request.resource.data.closedAt == null
-        && ownsSchedule(request.resource.data.scheduleId);
+        && request.resource.data.closedAt == null;
       allow update: if ownsScheduleForSession(resource.data)
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['status', 'openedAt', 'closedAt', 'startedAt', 'gracePeriodMinutes', 'fineAmount'])

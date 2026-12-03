@@ -1,7 +1,7 @@
 import { FirebaseError, getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import * as FirebaseAuth from 'firebase/auth';
 import type { Auth, Persistence } from 'firebase/auth';
-import { getFirestore, type Firestore } from 'firebase/firestore';
+import { getFirestore, initializeFirestore, type Firestore } from 'firebase/firestore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 
@@ -79,7 +79,14 @@ export function getFirebaseAuth() {
 
 export function getFirebaseDb() {
   if (!firestore) {
-    firestore = getFirestore(getFirebaseApp());
+    const app = getFirebaseApp();
+    try {
+      firestore = initializeFirestore(app, {
+        experimentalForceLongPolling: true,
+      });
+    } catch {
+      firestore = getFirestore(app);
+    }
   }
 
   return firestore;

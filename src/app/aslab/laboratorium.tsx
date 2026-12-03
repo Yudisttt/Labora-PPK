@@ -24,7 +24,24 @@ import { FSM_UNDIP_LOCATION } from '@/constants/locations';
 import { Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useUserLocation } from '@/hooks/use-user-location';
-import { deleteCourse, saveCourse, subscribeCourses } from '@/services/courses';
+import {
+  DEFAULT_COURSE_MEETING_COUNT,
+  MAX_COURSE_MEETING_COUNT,
+  MIN_COURSE_MEETING_COUNT,
+  deleteCourse,
+  saveCourse,
+  subscribeCourses,
+} from '@/services/courses';
+import {
+  createWeeklyScheduleSeries,
+  replaceLabGroupScheduleSeries,
+} from '@/services/practicum-data';
+import { formatDate } from '@/utils/format';
+import {
+  PRACTICUM_TIME_SLOTS,
+  hasPracticumTimeConflict,
+  type PracticumTimeSlot,
+} from '@/utils/practicum-time-slots';
 import {
   acceptBulkRow,
   clearBulkImport,
@@ -113,6 +130,11 @@ function formatCoordinate(value: number) {
   return value.toFixed(6);
 }
 
+function todayDateKey() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
 export default function AslabLaboratoriumScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -151,6 +173,15 @@ export default function AslabLaboratoriumScreen() {
     String(DEFAULT_GRACE_PERIOD_MINUTES),
   );
   const [labRows, setLabRows] = useState<LabRow[]>(() => [createLabRow()]);
+  const [labFormWithSchedule, setLabFormWithSchedule] = useState(false);
+  const [schedRoom, setSchedRoom] = useState('');
+  const [schedDate, setSchedDate] = useState('');
+  const [schedStartTime, setSchedStartTime] = useState('');
+  const [schedEndTime, setSchedEndTime] = useState('');
+  const [scheduleModalLab, setScheduleModalLab] = useState<LabGroup | null>(null);
+  const [scheduleModalEditing, setScheduleModalEditing] = useState(false);
+  const [scheduleModalError, setScheduleModalError] = useState<string | null>(null);
+  const [scheduleModalSaving, setScheduleModalSaving] = useState(false);
   const [labFormError, setLabFormError] = useState<string | null>(null);
   const [labSaving, setLabSaving] = useState(false);
   const [labDeleting, setLabDeleting] = useState(false);
@@ -188,6 +219,9 @@ export default function AslabLaboratoriumScreen() {
   const [coursePickerOpen, setCoursePickerOpen] = useState(false);
   const [courseManagerOpen, setCourseManagerOpen] = useState(false);
   const [courseName, setCourseName] = useState('');
+  const [courseMeetingCount, setCourseMeetingCount] = useState(
+    String(DEFAULT_COURSE_MEETING_COUNT),
+  );
   const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
   const [courseError, setCourseError] = useState<string | null>(null);
   const [courseSaving, setCourseSaving] = useState(false);
@@ -443,6 +477,74 @@ export default function AslabLaboratoriumScreen() {
 
   // ============================ Lab kelas ============================
 
+  function resetScheduleFields() {
+    setSchedRoom(laboratories[0]?.name ?? '');
+    setSchedDate(todayDateKey());
+    setSchedStartTime('');
+    setSchedEndTime('');
+  }
+
+  function isSchedSlotDisabled(
+    slot: PracticumTimeSlot,
+    excludeLabGroupId?: string,
+  ) {
+    if (!schedRoom.trim() || !schedDate.trim()) return true;
+    const comparisonSchedules = excludeLabGroupId
+      ? schedules.filter((item) => item.labGroupId !== excludeLabGroupId)
+      : schedules;
+    return hasPracticumTimeConflict(schedRoom, schedDate, slot, comparisonSchedules);
+  }
+
+  function validateFirstMeetingSchedule(
+    courseNameInput: string,
+    excludeLabGroupId?: string,
+  ): {
+    slot: PracticumTimeSlot;
+    room: string;
+    date: string;
+    meetingCount: number;
+  } {
+    const room = schedRoom.trim();
+    const date = schedDate.trim();
+    if (!room) {
+      throw new Error('Pilih ruang laboratorium untuk pertemuan pertama.');
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      throw new Error('Format tanggal pertemuan pertama harus YYYY-MM-DD.');
+    }
+    if (date < todayDateKey()) {
+      throw new Error('Tanggal pertemuan pertama tidak boleh di masa lalu.');
+    }
+    const selectedSlot = PRACTICUM_TIME_SLOTS.find(
+      (slot) => slot.startTime === schedStartTime && slot.endTime === schedEndTime,
+    );
+    if (!selectedSlot) {
+      throw new Error('Pilih salah satu slot waktu praktikum.');
+    }
+    const comparisonSchedules = excludeLabGroupId
+      ? schedules.filter((item) => item.labGroupId !== excludeLabGroupId)
+      : schedules;
+    if (hasPracticumTimeConflict(room, date, selectedSlot, comparisonSchedules)) {
+      throw new Error('Slot ini bentrok dengan jadwal lain di ruang tersebut.');
+    }
+
+    const matchedCourse = courses.find((item) => item.name === courseNameInput);
+    const count = matchedCourse?.meetingCount ?? DEFAULT_COURSE_MEETING_COUNT;
+
+    for (let index = 1; index < count; index += 1) {
+      const occurrence = new Date(`${date}T12:00:00Z`);
+      occurrence.setUTCDate(occurrence.getUTCDate() + index * 7);
+      const occurrenceDate = occurrence.toISOString().slice(0, 10);
+      if (hasPracticumTimeConflict(room, occurrenceDate, selectedSlot, comparisonSchedules)) {
+        throw new Error(
+          `Ada bentrok ruang atau waktu pada ${formatDate(occurrenceDate)}.`,
+        );
+      }
+    }
+
+    return { slot: selectedSlot, room, date, meetingCount: count };
+  }
+
   function openLabForm(group?: LabGroup) {
     setLabDetail(null);
     setEditingLabGroup(group ?? null);
@@ -452,6 +554,8 @@ export default function AslabLaboratoriumScreen() {
       String(group?.gracePeriodMinutes ?? DEFAULT_GRACE_PERIOD_MINUTES),
     );
     setLabRows([createLabRow(group?.name ?? '')]);
+    setLabFormWithSchedule(false);
+    resetScheduleFields();
     setLabFormError(null);
     setLabFormOpen(true);
   }
@@ -501,6 +605,27 @@ export default function AslabLaboratoriumScreen() {
       return;
     }
 
+    if (!editingLabGroup && labFormWithSchedule && filledRows.length > 1) {
+      setLabFormError(
+        'Jadwal pertemuan pertama hanya bisa diisi saat menambah 1 lab sekaligus (atau atur satu per satu lewat detail lab).',
+      );
+      return;
+    }
+
+    let firstMeeting: ReturnType<typeof validateFirstMeetingSchedule> | null = null;
+    if (!editingLabGroup && labFormWithSchedule) {
+      try {
+        firstMeeting = validateFirstMeetingSchedule(course);
+      } catch (validationError) {
+        setLabFormError(
+          validationError instanceof Error
+            ? validationError.message
+            : 'Jadwal pertemuan pertama belum valid.',
+        );
+        return;
+      }
+    }
+
     setLabSaving(true);
     try {
       if (editingLabGroup) {
@@ -516,7 +641,7 @@ export default function AslabLaboratoriumScreen() {
         );
         showToast(`Lab ${filledRows[0].name.trim()} berhasil diperbarui.`);
       } else {
-        await createLabGroupsBulk(
+        const createdIds = await createLabGroupsBulk(
           filledRows.map((row) => ({
             course,
             className,
@@ -524,9 +649,29 @@ export default function AslabLaboratoriumScreen() {
             gracePeriodMinutes,
           })),
         );
-        showToast(
-          `${filledRows.length} lab ditambahkan untuk ${course} kelas ${className}.`,
-        );
+        if (firstMeeting && createdIds[0]) {
+          await createWeeklyScheduleSeries(
+            {
+              classId: '',
+              labGroupId: createdIds[0],
+              praktikum: course,
+              kelas: `${className} · ${filledRows[0].name.trim()}`,
+              ruang: firstMeeting.room,
+              date: firstMeeting.date,
+              startTime: firstMeeting.slot.startTime,
+              endTime: firstMeeting.slot.endTime,
+              assistantId: currentUser?.id ?? '',
+            },
+            firstMeeting.meetingCount,
+          );
+          showToast(
+            `Lab ${filledRows[0].name.trim()} ditambahkan dengan ${firstMeeting.meetingCount} pertemuan mingguan.`,
+          );
+        } else {
+          showToast(
+            `${filledRows.length} lab ditambahkan untuk ${course} kelas ${className}.`,
+          );
+        }
       }
       setLabFormOpen(false);
     } catch (error) {
@@ -536,6 +681,199 @@ export default function AslabLaboratoriumScreen() {
     } finally {
       setLabSaving(false);
     }
+  }
+
+  function openScheduleModalForLab(group: LabGroup) {
+    setLabDetail(null);
+    const existing = schedules
+      .filter(
+        (item) =>
+          item.labGroupId === group.id &&
+          item.status !== 'rescheduled' &&
+          item.status !== 'cancelled',
+      )
+      .sort((a, b) => a.date.localeCompare(b.date));
+    if (existing.length > 0) {
+      const first = existing[0];
+      setSchedRoom(first.ruang);
+      setSchedDate(first.date.slice(0, 10));
+      setSchedStartTime(first.startTime);
+      setSchedEndTime(first.endTime);
+      setScheduleModalEditing(true);
+    } else {
+      resetScheduleFields();
+      setScheduleModalEditing(false);
+    }
+    setScheduleModalError(null);
+    setScheduleModalLab(group);
+  }
+
+  async function handleSaveLabSchedule() {
+    if (!scheduleModalLab) return;
+
+    let firstMeeting: ReturnType<typeof validateFirstMeetingSchedule>;
+    try {
+      firstMeeting = validateFirstMeetingSchedule(
+        scheduleModalLab.course,
+        scheduleModalEditing ? scheduleModalLab.id : undefined,
+      );
+    } catch (validationError) {
+      setScheduleModalError(
+        validationError instanceof Error
+          ? validationError.message
+          : 'Jadwal pertemuan pertama belum valid.',
+      );
+      return;
+    }
+
+    setScheduleModalSaving(true);
+    setScheduleModalError(null);
+    try {
+      const payload = {
+        classId: '',
+        labGroupId: scheduleModalLab.id,
+        praktikum: scheduleModalLab.course,
+        kelas: `${scheduleModalLab.className} · ${scheduleModalLab.name}`,
+        ruang: firstMeeting.room,
+        date: firstMeeting.date,
+        startTime: firstMeeting.slot.startTime,
+        endTime: firstMeeting.slot.endTime,
+        assistantId: currentUser?.id ?? '',
+      };
+
+      if (scheduleModalEditing) {
+        await replaceLabGroupScheduleSeries(
+          scheduleModalLab.id,
+          payload,
+          firstMeeting.meetingCount,
+        );
+        showToast(
+          `Jadwal ${scheduleModalLab.name} diperbarui (${firstMeeting.meetingCount} pertemuan).`,
+        );
+      } else {
+        await createWeeklyScheduleSeries(payload, firstMeeting.meetingCount);
+        showToast(
+          `${firstMeeting.meetingCount} pertemuan berhasil dibuat untuk ${scheduleModalLab.name}.`,
+        );
+      }
+      setScheduleModalLab(null);
+    } catch (error) {
+      setScheduleModalError(
+        error instanceof Error ? error.message : 'Gagal menyimpan jadwal pertemuan.',
+      );
+    } finally {
+      setScheduleModalSaving(false);
+    }
+  }
+
+  function renderFirstMeetingFields(
+    courseNameInput: string,
+    excludeLabGroupId?: string,
+  ) {
+    const matchedCourse = courses.find((item) => item.name === courseNameInput);
+    const meetingTotal = matchedCourse?.meetingCount ?? DEFAULT_COURSE_MEETING_COUNT;
+
+    return (
+      <View style={styles.formGroup}>
+        <ThemedText type="small" themeColor="textSecondary" style={styles.fieldNote}>
+          Otomatis membuat {meetingTotal} pertemuan mingguan sesuai jumlah pertemuan mata kuliah{' '}
+          {courseNameInput || 'terpilih'}.
+        </ThemedText>
+
+        <ThemedText type="smallBold">Ruang Laboratorium</ThemedText>
+        {laboratories.length === 0 ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            Belum ada ruang laboratorium. Tambahkan di tab Ruang Lab terlebih dahulu.
+          </ThemedText>
+        ) : (
+          <View style={styles.presetRow}>
+            {laboratories.map((lab) => {
+              const active = schedRoom === lab.name;
+              return (
+                <Pressable
+                  key={lab.id}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setSchedRoom(lab.name);
+                    setSchedStartTime('');
+                    setSchedEndTime('');
+                  }}
+                  style={[
+                    styles.presetChip,
+                    {
+                      backgroundColor: active ? theme.primary : theme.glassInput,
+                      borderColor: active ? theme.primary : theme.glassBorder,
+                    },
+                  ]}>
+                  <ThemedText
+                    type="smallBold"
+                    style={{
+                      fontSize: 11,
+                      color: active ? theme.primaryText : theme.text,
+                    }}>
+                    {lab.name}
+                  </ThemedText>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+
+        <ThemedText type="smallBold">Tanggal Pertemuan Pertama (YYYY-MM-DD)</ThemedText>
+        <TextInput
+          value={schedDate}
+          onChangeText={(value) => {
+            setSchedDate(value);
+            setSchedStartTime('');
+            setSchedEndTime('');
+          }}
+          placeholder="Contoh: 2026-12-10"
+          placeholderTextColor="#7F735B"
+          style={[
+            styles.formInput,
+            { backgroundColor: theme.glassInput, color: theme.text },
+          ]}
+        />
+
+        <ThemedText type="smallBold">Slot Waktu Praktikum</ThemedText>
+        <View style={styles.presetRow}>
+          {PRACTICUM_TIME_SLOTS.map((slot) => {
+            const active =
+              schedStartTime === slot.startTime && schedEndTime === slot.endTime;
+            const disabled = isSchedSlotDisabled(slot, excludeLabGroupId);
+            const slotKey = `${slot.startTime}-${slot.endTime}`;
+            return (
+              <Pressable
+                key={slotKey}
+                accessibilityRole="button"
+                disabled={disabled}
+                onPress={() => {
+                  setSchedStartTime(slot.startTime);
+                  setSchedEndTime(slot.endTime);
+                }}
+                style={[
+                  styles.presetChip,
+                  {
+                    backgroundColor: active ? theme.primary : theme.glassInput,
+                    borderColor: active ? theme.primary : theme.glassBorder,
+                    opacity: disabled ? 0.45 : 1,
+                  },
+                ]}>
+                <ThemedText
+                  type="smallBold"
+                  style={{
+                    fontSize: 11,
+                    color: active ? theme.primaryText : theme.text,
+                  }}>
+                  {slot.startTime}–{slot.endTime}
+                  {disabled && schedRoom.trim() && schedDate.trim() ? ' (Bentrok)' : ''}
+                </ThemedText>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+    );
   }
 
   async function handleLabDelete() {
@@ -931,6 +1269,7 @@ export default function AslabLaboratoriumScreen() {
   function openCourseManager() {
     setCoursePickerOpen(false);
     setCourseName('');
+    setCourseMeetingCount(String(DEFAULT_COURSE_MEETING_COUNT));
     setEditingCourseId(null);
     setCourseError(null);
     setCourseManagerOpen(true);
@@ -939,14 +1278,35 @@ export default function AslabLaboratoriumScreen() {
   function startEditCourse(course: Course) {
     setEditingCourseId(course.id);
     setCourseName(course.name);
+    setCourseMeetingCount(
+      String(course.meetingCount ?? DEFAULT_COURSE_MEETING_COUNT),
+    );
     setCourseError(null);
   }
 
   async function handleCourseSave() {
+    const parsedMeetingCount = Number(courseMeetingCount);
+    if (
+      !Number.isFinite(parsedMeetingCount) ||
+      !Number.isInteger(parsedMeetingCount) ||
+      parsedMeetingCount < MIN_COURSE_MEETING_COUNT ||
+      parsedMeetingCount > MAX_COURSE_MEETING_COUNT
+    ) {
+      setCourseError(
+        `Jumlah pertemuan harus bilangan bulat antara ${MIN_COURSE_MEETING_COUNT} dan ${MAX_COURSE_MEETING_COUNT}.`,
+      );
+      return;
+    }
+
     setCourseSaving(true);
     try {
-      const savedId = await saveCourse(courseName, editingCourseId ?? undefined);
+      const savedId = await saveCourse(
+        courseName,
+        editingCourseId ?? undefined,
+        parsedMeetingCount,
+      );
       setCourseName('');
+      setCourseMeetingCount(String(DEFAULT_COURSE_MEETING_COUNT));
       setEditingCourseId(null);
       setCourseError(null);
       showToast('Mata kuliah berhasil disimpan.');
@@ -1505,6 +1865,56 @@ export default function AslabLaboratoriumScreen() {
                   />
                 </View>
 
+                <View style={styles.memberSection}>
+                  {(() => {
+                    const labSchedules = schedules
+                      .filter(
+                        (item) =>
+                          item.labGroupId === labDetail.id &&
+                          item.status !== 'rescheduled' &&
+                          item.status !== 'cancelled',
+                      )
+                      .sort((a, b) => a.date.localeCompare(b.date));
+                    const hasSchedule = labSchedules.length > 0;
+                    const first = labSchedules[0];
+                    return (
+                      <>
+                        <View style={styles.memberSectionHeader}>
+                          <ThemedText type="smallBold">Jadwal Pertemuan</ThemedText>
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() => openScheduleModalForLab(labDetail)}
+                            style={({ pressed }) => [
+                              styles.memberAddButton,
+                              { backgroundColor: theme.primary, borderColor: theme.primary },
+                              pressed && styles.pressed,
+                            ]}>
+                            <Ionicons
+                              name={hasSchedule ? 'create-outline' : 'calendar-outline'}
+                              size={13}
+                              color={theme.primaryText}
+                            />
+                            <ThemedText
+                              type="smallBold"
+                              style={{ color: theme.primaryText, fontSize: 11 }}>
+                              {hasSchedule ? 'Ubah Jadwal' : 'Buat Jadwal Pertama'}
+                            </ThemedText>
+                          </Pressable>
+                        </View>
+                        {!hasSchedule ? (
+                          <ThemedText type="small" themeColor="textSecondary">
+                            Belum ada jadwal pertemuan. Tekan &quot;Buat Jadwal Pertama&quot; untuk membuat jadwal rutin mingguan.
+                          </ThemedText>
+                        ) : (
+                          <ThemedText type="small" themeColor="textSecondary">
+                            {labSchedules.length} pertemuan aktif · Mulai {formatDate(first.date)} ({first.startTime}–{first.endTime}) di {first.ruang}
+                          </ThemedText>
+                        )}
+                      </>
+                    );
+                  })()}
+                </View>
+
                 {/* Anggota lab kelas: praktikan (SRS-26) dan asprak (SRS-27) */}
                 {(
                   [
@@ -2016,6 +2426,36 @@ export default function AslabLaboratoriumScreen() {
                   )}
                 </View>
 
+                {editingLabGroup ? null : (
+                  <View style={styles.formGroup}>
+                    <Pressable
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: labFormWithSchedule }}
+                      onPress={() => setLabFormWithSchedule((prev) => !prev)}
+                      style={[
+                        styles.dropdownField,
+                        {
+                          backgroundColor: labFormWithSchedule
+                            ? theme.glassGreenLight
+                            : theme.glassInput,
+                          borderColor: labFormWithSchedule
+                            ? theme.primary
+                            : theme.glassBorder,
+                        },
+                      ]}>
+                      <ThemedText type="smallBold">
+                        Sekalian atur jadwal pertemuan pertama
+                      </ThemedText>
+                      <Ionicons
+                        name={labFormWithSchedule ? 'checkbox' : 'square-outline'}
+                        size={18}
+                        color={theme.primary}
+                      />
+                    </Pressable>
+                    {labFormWithSchedule ? renderFirstMeetingFields(labFormCourse) : null}
+                  </View>
+                )}
+
                 {labFormError ? (
                   <View
                     style={[
@@ -2194,6 +2634,18 @@ export default function AslabLaboratoriumScreen() {
                       { backgroundColor: theme.glassInput, color: theme.text },
                     ]}
                   />
+                  <ThemedText type="smallBold">Jumlah Pertemuan Praktikum</ThemedText>
+                  <TextInput
+                    value={courseMeetingCount}
+                    onChangeText={setCourseMeetingCount}
+                    placeholder="Contoh: 12"
+                    placeholderTextColor="#7F735B"
+                    keyboardType="numeric"
+                    style={[
+                      styles.formInput,
+                      { backgroundColor: theme.glassInput, color: theme.text },
+                    ]}
+                  />
                   <View style={styles.rowActions}>
                     {editingCourseId ? (
                       <Pressable
@@ -2201,6 +2653,7 @@ export default function AslabLaboratoriumScreen() {
                         onPress={() => {
                           setEditingCourseId(null);
                           setCourseName('');
+                          setCourseMeetingCount(String(DEFAULT_COURSE_MEETING_COUNT));
                           setCourseError(null);
                         }}
                         style={({ pressed }) => [
@@ -2262,9 +2715,12 @@ export default function AslabLaboratoriumScreen() {
                               borderColor: theme.glassBorder,
                             },
                           ]}>
-                          <ThemedText type="smallBold" style={styles.flex}>
-                            {course.name}
-                          </ThemedText>
+                          <View style={styles.flex}>
+                            <ThemedText type="smallBold">{course.name}</ThemedText>
+                            <ThemedText type="small" themeColor="textSecondary">
+                              {course.meetingCount ?? DEFAULT_COURSE_MEETING_COUNT} pertemuan
+                            </ThemedText>
+                          </View>
                           <Pressable
                             accessibilityRole="button"
                             accessibilityLabel={`Ubah ${course.name}`}
@@ -3474,6 +3930,110 @@ export default function AslabLaboratoriumScreen() {
                 </Pressable>
               </View>
             </ThemedView>
+          </View>
+        </Modal>
+
+        {/* ==================== Modal: buat jadwal pertemuan pertama ==================== */}
+        <Modal
+          visible={!!scheduleModalLab}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setScheduleModalLab(null)}>
+          <View style={styles.modalBackdrop}>
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => setScheduleModalLab(null)}
+            />
+            {scheduleModalLab ? (
+              <ThemedView
+                style={[
+                  styles.sheet,
+                  {
+                    backgroundColor: '#FAF7F2',
+                    borderColor: theme.glassBorder,
+                    paddingBottom: insets.bottom + Spacing.four,
+                  },
+                ]}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Tutup form jadwal"
+                  hitSlop={8}
+                  onPress={() => setScheduleModalLab(null)}
+                  style={styles.handlePressable}>
+                  <View style={[styles.handle, { backgroundColor: theme.border }]} />
+                </Pressable>
+
+                <View style={styles.sheetHeader}>
+                  <View style={styles.flex}>
+                    <ThemedText type="smallBold" style={styles.sheetTitle}>
+                      {scheduleModalEditing
+                        ? 'Ubah Jadwal Pertemuan'
+                        : 'Jadwal Pertemuan Pertama'}
+                    </ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {scheduleModalLab.course} · Kelas {scheduleModalLab.className} ·{' '}
+                      {scheduleModalLab.name}
+                    </ThemedText>
+                  </View>
+                </View>
+
+                <ScrollView
+                  style={styles.sheetScroll}
+                  contentContainerStyle={styles.formBody}
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator>
+                  {renderFirstMeetingFields(
+                    scheduleModalLab.course,
+                    scheduleModalEditing ? scheduleModalLab.id : undefined,
+                  )}
+
+                  {scheduleModalError ? (
+                    <View
+                      style={[
+                        styles.errorBox,
+                        { backgroundColor: theme.dangerSoft, borderColor: theme.danger },
+                      ]}>
+                      <ThemedText type="small" style={{ color: theme.danger }}>
+                        {scheduleModalError}
+                      </ThemedText>
+                    </View>
+                  ) : null}
+                </ScrollView>
+
+                <View style={styles.sheetActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setScheduleModalLab(null)}
+                    style={({ pressed }) => [
+                      styles.cancelButton,
+                      {
+                        backgroundColor: theme.glassInput,
+                        borderColor: theme.glassBorder,
+                      },
+                      pressed && styles.pressed,
+                    ]}>
+                    <ThemedText type="smallBold">Batal</ThemedText>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={scheduleModalSaving}
+                    onPress={handleSaveLabSchedule}
+                    style={({ pressed }) => [
+                      styles.primaryButton,
+                      { backgroundColor: theme.primary },
+                      (pressed || scheduleModalSaving) && styles.pressed,
+                    ]}>
+                    <ThemedText type="smallBold" style={{ color: theme.primaryText }}>
+                      {scheduleModalSaving
+                        ? 'Menyimpan...'
+                        : scheduleModalEditing
+                          ? 'Simpan Perubahan'
+                          : 'Buat Jadwal'}
+                    </ThemedText>
+                  </Pressable>
+                </View>
+              </ThemedView>
+            ) : null}
           </View>
         </Modal>
 

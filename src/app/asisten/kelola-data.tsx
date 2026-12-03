@@ -351,7 +351,6 @@ export default function ManagePracticumDataScreen() {
           setClasses(value);
           markLoaded('classes');
         }, (error) => handleError('classes', error), currentUser.id),
-        }, handleError, currentUser.id),
         listenParticipants((value) => {
           setParticipants(value);
           markLoaded('participants');
@@ -365,7 +364,6 @@ export default function ManagePracticumDataScreen() {
           setSchedules(value);
           markLoaded('schedules');
         }, (error) => handleError('schedules', error), currentUser.id),
-        }, (error) => handleError('schedules', error)),
       );
     } catch (subscriptionError) {
       handleError(
@@ -496,11 +494,20 @@ export default function ManagePracticumDataScreen() {
   }
 
   async function saveSchedule() {
+    if (!reschedulingScheduleId) {
+      setNotice(null);
+      setError('Pembuatan atau penambahan jadwal baru hanya dapat dilakukan oleh Aslab.');
+      return;
+    }
+
+    const reschedulingTarget = schedules.find(
+      (item) => item.id === reschedulingScheduleId,
+    );
     const selectedClass = classes.find((item) => item.id === activeClassId);
 
-    if (!selectedClass) {
+    if (!selectedClass && !reschedulingTarget) {
       setNotice(null);
-      setError('Pilih Lab yang akan dijadwalkan.');
+      setError('Pilih pertemuan yang akan dipindahkan.');
       return;
     }
 
@@ -561,12 +568,14 @@ export default function ManagePracticumDataScreen() {
       return;
     }
 
-    const labGroupId = resolveLabGroupId(selectedClass);
+    const labGroupId =
+      (selectedClass ? resolveLabGroupId(selectedClass) : undefined) ??
+      reschedulingTarget?.labGroupId;
     const input = {
-      classId: selectedClass.id,
+      classId: selectedClass?.id ?? reschedulingTarget?.classId ?? '',
       ...(labGroupId ? { labGroupId } : {}),
-      praktikum: selectedClass.course,
-      kelas: selectedClass.name,
+      praktikum: selectedClass?.course ?? reschedulingTarget?.praktikum ?? '',
+      kelas: selectedClass?.name ?? reschedulingTarget?.kelas ?? '',
       ruang: scheduleRoom.trim(),
       date: scheduleDate,
       startTime,
@@ -592,37 +601,15 @@ export default function ManagePracticumDataScreen() {
         }
       }
     }
+    if (!reschedulingScheduleId) {
+      setNotice(null);
+      setError('Pembuatan atau penambahan jadwal baru hanya dapat dilakukan oleh Aslab.');
+      return;
+    }
+
     const succeeded = await performAction(
-      async () => {
-        if (reschedulingScheduleId) {
-          return rescheduleMeeting(reschedulingScheduleId, input);
-        }
-        if (editingScheduleId) {
-          return updateSchedule(editingScheduleId, input);
-        }
-        if (addingMeetingToSeriesId) {
-          const nextIndex = Math.max(
-            0,
-            ...schedules
-              .filter((schedule) => schedule.seriesId === addingMeetingToSeriesId)
-              .map((schedule) => schedule.seriesIndex ?? 0),
-          ) + 1;
-          return createSeriesMeeting(input, addingMeetingToSeriesId, nextIndex);
-        }
-        if (repeatWeekly) {
-          return createWeeklyScheduleSeries(input, parsedMeetingCount);
-        }
-        return createSchedule(input);
-      },
-      reschedulingScheduleId
-        ? 'Pertemuan berhasil dipindahkan. Jadwal lama tetap tersimpan.'
-        : editingScheduleId
-          ? 'Jadwal berhasil diperbarui.'
-            : addingMeetingToSeriesId
-              ? 'Pertemuan berhasil ditambahkan ke jadwal rutin.'
-              : repeatWeekly
-                ? `Jadwal rutin berhasil dibuat dengan ${parsedMeetingCount} pertemuan.`
-                : 'Pertemuan berhasil ditambahkan.',
+      async () => rescheduleMeeting(reschedulingScheduleId, input),
+      'Pertemuan berhasil dipindahkan. Jadwal lama tetap tersimpan.',
     );
 
     if (succeeded) {
@@ -822,7 +809,7 @@ export default function ManagePracticumDataScreen() {
         </View>
         <View style={styles.inputGroup}>
           <ThemedText type="smallBold" style={styles.inputLabel}>
-            {addingMeetingToSeriesId ? 'Tanggal pertemuan' : 'Tanggal pertemuan pertama'}
+            Tanggal pertemuan
           </ThemedText>
           <Pressable
             accessibilityRole="button"
@@ -1131,6 +1118,10 @@ export default function ManagePracticumDataScreen() {
   }
 
   function renderScheduleEditor() {
+    if (!reschedulingScheduleId) {
+      return null;
+    }
+
     return (
       <ThemedView
         type="backgroundElement"
@@ -1141,29 +1132,19 @@ export default function ManagePracticumDataScreen() {
             borderColor: theme.glassBorder,
           },
         ]}>
-        <ThemedText type="smallBold">
-          {addingMeetingToSeriesId
-            ? 'Tambah pertemuan'
-            : reschedulingScheduleId
-            ? 'Pindahkan satu pertemuan'
-            : editingScheduleId
-              ? 'Ubah jadwal'
-              : 'Tambah jadwal rutin atau pertemuan'}
-        </ThemedText>
+        <ThemedText type="smallBold">Pindahkan satu pertemuan</ThemedText>
         <View style={styles.inputGroup}>
           <ThemedText type="smallBold" style={styles.inputLabel}>
             Lab dan praktikum
           </ThemedText>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: labDropdownOpen }}
-            onPress={() => setLabDropdownOpen(true)}
+          <View
             style={[
               styles.inputContainer,
               styles.timeDropdownField,
               {
                 backgroundColor: theme.glassInput,
                 borderColor: theme.glassBorder,
+                opacity: 0.7,
               },
             ]}>
             <ThemedText
@@ -1171,48 +1152,30 @@ export default function ManagePracticumDataScreen() {
               style={{ color: activeClass ? theme.text : theme.textSecondary }}>
               {activeClass
                 ? `${activeClass.name} · ${activeClass.course}`
-                : 'Pilih Lab'}
+                : (() => {
+                    const target = schedules.find(
+                      (item) => item.id === reschedulingScheduleId,
+                    );
+                    return target
+                      ? `${target.kelas} · ${target.praktikum}`
+                      : 'Lab terpilih';
+                  })()}
             </ThemedText>
-            <ThemedText type="smallBold" style={{ color: theme.primary }}>
-              {labDropdownOpen ? '▲' : '▼'}
-            </ThemedText>
-          </Pressable>
+          </View>
         </View>
         {renderScheduleFields()}
-        {repeatWeekly && !editingScheduleId && !reschedulingScheduleId && !addingMeetingToSeriesId ? (
-          <DataInput
-            label="Jumlah pertemuan mingguan"
-            value={meetingCount}
-            onChangeText={setMeetingCount}
-            keyboardType="number-pad"
-            placeholder="Contoh: 16"
-            theme={theme}
-          />
-        ) : null}
         <View style={styles.buttonRow}>
           <ActionButton
-            label={
-              addingMeetingToSeriesId
-                ? 'Tambah pertemuan'
-                : reschedulingScheduleId
-                ? 'Simpan jadwal pengganti'
-                : editingScheduleId
-                  ? 'Simpan perubahan'
-                  : repeatWeekly
-                    ? 'Buat jadwal rutin'
-                    : 'Tambah pertemuan'
-            }
+            label="Simpan jadwal pengganti"
             onPress={saveSchedule}
             disabled={busy}
             primary
           />
-          {editingScheduleId || reschedulingScheduleId || addingMeetingToSeriesId ? (
-            <ActionButton
-              label="Batal"
-              onPress={resetScheduleForm}
-              disabled={busy}
-            />
-          ) : null}
+          <ActionButton
+            label="Batal"
+            onPress={resetScheduleForm}
+            disabled={busy}
+          />
         </View>
       </ThemedView>
     );
@@ -1223,7 +1186,7 @@ export default function ManagePracticumDataScreen() {
       <>
         <ThemedText type="smallBold">Jadwal rutin</ThemedText>
         {scheduleSeries.length === 0 ? (
-          <EmptyState text="Belum ada jadwal rutin. Buat jadwal mingguan dari formulir di atas." />
+          <EmptyState text="Belum ada jadwal rutin yang dibuat oleh Aslab." />
         ) : (
           <PaginatedCards items={scheduleSeries} keyExtractor={({ id }) => id} pageSize={4} renderItem={({ id, template, meetings, active }) => (
             <ThemedView
@@ -1258,21 +1221,6 @@ export default function ManagePracticumDataScreen() {
                     .map((meeting) => meeting.seriesIndex ?? meeting.id),
                 ).size} pertemuan tersimpan
               </ThemedText>
-              {active ? (
-                <View style={styles.buttonRow}>
-                  <ActionButton
-                    label="Tambah pertemuan"
-                    onPress={() => beginAddSeriesMeeting(id)}
-                    disabled={busy || Boolean(editingScheduleId)}
-                  />
-                  <ActionButton
-                    label="Akhiri jadwal"
-                    onPress={() => setDeleteTarget({ type: 'series', id, label: template.praktikum })}
-                    disabled={busy}
-                    danger
-                  />
-                </View>
-              ) : null}
             </ThemedView>
           )} />
         )}
@@ -1544,26 +1492,9 @@ export default function ManagePracticumDataScreen() {
                     {!cancelled && !rescheduled && !isPast ? (
                       <View style={styles.buttonRow}>
                         <ActionButton
-                          label="Ubah"
-                          onPress={() => beginEditSchedule(meeting)}
-                          disabled={busy || Boolean(editingScheduleId)}
-                        />
-                        <ActionButton
                           label="Pindah"
                           onPress={() => beginReschedule(meeting)}
                           disabled={busy || Boolean(editingScheduleId)}
-                        />
-                        <ActionButton
-                          label="Hapus"
-                          onPress={() =>
-                            setDeleteTarget({
-                              type: 'schedule',
-                              id: meeting.id,
-                              label: `${expandedSeries.template.praktikum} · Pertemuan ${meeting.seriesIndex}`,
-                            })
-                          }
-                          disabled={busy}
-                          danger
                         />
                       </View>
                     ) : null}
@@ -1571,29 +1502,6 @@ export default function ManagePracticumDataScreen() {
                 );
                 }}
               />
-
-              {expandedSeries.active ? (
-                <View style={styles.buttonRow}>
-                  <ActionButton
-                    label="Tambah pertemuan"
-                    onPress={() => beginAddSeriesMeeting(expandedSeries.id)}
-                    disabled={busy || Boolean(editingScheduleId)}
-                    primary
-                  />
-                  <ActionButton
-                    label="Akhiri jadwal"
-                    onPress={() =>
-                      setDeleteTarget({
-                        type: 'series',
-                        id: expandedSeries.id,
-                        label: expandedSeries.template.praktikum,
-                      })
-                    }
-                    disabled={busy}
-                    danger
-                  />
-                </View>
-              ) : null}
             </ThemedView>
             </>
           )}
@@ -1675,26 +1583,9 @@ export default function ManagePracticumDataScreen() {
                     {!cancelled && !rescheduled && !isPast ? (
                       <View style={styles.buttonRow}>
                         <ActionButton
-                          label="Ubah"
-                          onPress={() => beginEditSchedule(expandedSchedule)}
-                          disabled={busy || Boolean(editingScheduleId)}
-                        />
-                        <ActionButton
                           label="Pindah"
                           onPress={() => beginReschedule(expandedSchedule)}
                           disabled={busy || Boolean(editingScheduleId)}
-                        />
-                        <ActionButton
-                          label="Hapus"
-                          onPress={() =>
-                            setDeleteTarget({
-                              type: 'schedule',
-                              id: expandedSchedule.id,
-                              label: expandedSchedule.praktikum,
-                            })
-                          }
-                          disabled={busy}
-                          danger
                         />
                       </View>
                     ) : null}
@@ -1717,7 +1608,7 @@ export default function ManagePracticumDataScreen() {
           keyboardShouldPersistTaps="handled">
           <DashboardCapsule
             title="Kelola Data Praktikum"
-            subtitle="Lihat Lab dan peserta dari Aslab, serta kelola jadwal rutin dan pertemuan."
+            subtitle="Lihat Lab dan peserta dari Aslab, serta pindahkan pertemuan jika diperlukan."
             showGreeting={false}
             stats={[]}
             backAction={{

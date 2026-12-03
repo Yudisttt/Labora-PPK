@@ -86,10 +86,22 @@ export default function AsistenJadwalScreen() {
     setParticipants,
     () => showToast('Daftar anggota kelas gagal dimuat. Muat ulang halaman lalu coba lagi.'),
   ), []);
-  const assignedSchedules = useMemo(
-    () => schedules.filter((schedule) => schedule.assistantId === assistantId),
-    [assistantId, schedules],
-  );
+  const assignedLabGroups = useMemo(() => {
+    const assignedIds = new Set(
+      myLabMemberships
+        .filter((member) => member.role === 'asprak')
+        .map((member) => member.labGroupId),
+    );
+    return myLabGroups.filter((group) => assignedIds.has(group.id));
+  }, [myLabGroups, myLabMemberships]);
+  const assignedSchedules = useMemo(() => {
+    const assignedIds = new Set(assignedLabGroups.map((group) => group.id));
+    return schedules.filter(
+      (schedule) =>
+        schedule.assistantId === assistantId ||
+        (typeof schedule.labGroupId === 'string' && assignedIds.has(schedule.labGroupId)),
+    );
+  }, [assignedLabGroups, assistantId, schedules]);
 
 
   // Modal Detail States
@@ -110,15 +122,6 @@ export default function AsistenJadwalScreen() {
   const [confirmAction, setConfirmAction] = useState<ConfirmActionState>(null);
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
   const [reportModalText, setReportModalText] = useState<string | null>(null);
-
-  const assignedLabGroups = useMemo(() => {
-    const assignedIds = new Set(
-      myLabMemberships
-        .filter((member) => member.role === 'asprak')
-        .map((member) => member.labGroupId),
-    );
-    return myLabGroups.filter((group) => assignedIds.has(group.id));
-  }, [myLabGroups, myLabMemberships]);
   // Quick Stats
   const openSessionsCount = assignedSchedules.filter(
     (schedule) => getSessionsForSchedule(schedule.id)[0]?.status === 'open',
@@ -677,7 +680,7 @@ export default function AsistenJadwalScreen() {
                   style={styles.searchBar}
                   value={searchQuery}
                   onChangeText={setSearchQuery}
-                  placeholder="Cari mata praktikum, kelas, ruang..."
+                  placeholder="Cari praktikum / kelas"
                 />
                 <Pressable
                   accessibilityRole="button"
@@ -2784,6 +2787,7 @@ const styles = StyleSheet.create({
   },
   rekapSearchField: {
     flex: 1,
+    minWidth: 0,
   },
   rekapFilterButton: {
     flexDirection: 'row',

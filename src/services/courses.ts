@@ -11,6 +11,10 @@ import {
 import { getFirebaseDb } from '@/services/firebase';
 import type { Course } from '@/types';
 
+export const DEFAULT_COURSE_MEETING_COUNT = 12;
+export const MIN_COURSE_MEETING_COUNT = 1;
+export const MAX_COURSE_MEETING_COUNT = 200;
+
 export function normalizeCourseName(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
 }
@@ -23,6 +27,13 @@ function parseCourse(id: string, data: Record<string, unknown>): Course | null {
   return {
     id,
     name: data.name.trim(),
+    meetingCount:
+      typeof data.meetingCount === 'number' &&
+      Number.isInteger(data.meetingCount) &&
+      data.meetingCount >= MIN_COURSE_MEETING_COUNT &&
+      data.meetingCount <= MAX_COURSE_MEETING_COUNT
+        ? data.meetingCount
+        : undefined,
     createdAt: typeof data.createdAt === 'string' ? data.createdAt : undefined,
   };
 }
@@ -52,12 +63,28 @@ export function subscribeCourses(
 /**
  * Menambah atau mengubah mata kuliah. Nama mata kuliah unik.
  */
-export async function saveCourse(name: string, id?: string): Promise<string> {
+export async function saveCourse(
+  name: string,
+  id?: string,
+  meetingCount?: number,
+): Promise<string> {
   const db = getFirebaseDb();
   const trimmed = name.trim().replace(/\s+/g, ' ');
 
   if (!trimmed) {
     throw new Error('Nama mata kuliah tidak boleh kosong.');
+  }
+
+  if (
+    meetingCount !== undefined &&
+    (!Number.isFinite(meetingCount) ||
+      !Number.isInteger(meetingCount) ||
+      meetingCount < MIN_COURSE_MEETING_COUNT ||
+      meetingCount > MAX_COURSE_MEETING_COUNT)
+  ) {
+    throw new Error(
+      `Jumlah pertemuan harus bilangan bulat antara ${MIN_COURSE_MEETING_COUNT} dan ${MAX_COURSE_MEETING_COUNT}.`,
+    );
   }
 
   const snapshot = await getDocs(collection(db, 'courses'));
@@ -75,6 +102,7 @@ export async function saveCourse(name: string, id?: string): Promise<string> {
   const courseId = id ?? `course-${Date.now()}`;
   const payload: Record<string, unknown> = {
     name: trimmed,
+    ...(meetingCount !== undefined ? { meetingCount } : {}),
     updatedAt: new Date().toISOString(),
   };
 
