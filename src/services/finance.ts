@@ -1,33 +1,59 @@
 import {
+  Timestamp,
   collection,
   onSnapshot,
   type Unsubscribe,
 } from 'firebase/firestore';
 
 import { getFirebaseDb } from '@/services/firebase';
-import type { Fine, Payment } from '@/types';
+import type { Fine, FineStatus, Payment } from '@/types';
 
 export type FinanceFeed<T> = {
   items: T[];
-  /** true bila koleksi belum ada atau aksesnya ditolak*/
+  /** true bila koleksi belum ada atau aksesnya ditolak */
   unavailable: boolean;
 };
 
-const FINE_STATUSES = ['unpaid', 'pending', 'paid', 'failed'] as const;
 const PAYMENT_STATUSES = ['pending', 'success', 'failed'] as const;
 
-function asStatus<T extends readonly string[]>(
+function toIsoString(value: unknown): string | undefined {
+  if (value instanceof Timestamp) return value.toDate().toISOString();
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+function asPaymentStatus(
   value: unknown,
-  allowed: T,
-  fallback: T[number],
-): T[number] {
-  return typeof value === 'string' && (allowed as readonly string[]).includes(value)
-    ? (value as T[number])
+  fallback: Payment['status'],
+): Payment['status'] {
+  return typeof value === 'string' &&
+    (PAYMENT_STATUSES as readonly string[]).includes(value)
+    ? (value as Payment['status'])
     : fallback;
+}
+
+function resolveFineStatus(data: Record<string, unknown>): FineStatus | null {
+  if (data.status === 'waived') {
+    return null;
+  }
+  if (data.status === 'paid') {
+    return 'paid';
+  }
+  if (data.paymentStatus === 'pending' || data.status === 'pending') {
+    return 'pending';
+  }
+  if (data.paymentStatus === 'failed' || data.status === 'failed') {
+    return 'failed';
+  }
+  return 'unpaid';
 }
 
 function parseFine(id: string, data: Record<string, unknown>): Fine | null {
   if (typeof data.amount !== 'number') {
+    return null;
+  }
+
+  const status = resolveFineStatus(data);
+  if (!status) {
     return null;
   }
 
@@ -41,9 +67,9 @@ function parseFine(id: string, data: Record<string, unknown>): Fine | null {
     course: typeof data.course === 'string' ? data.course : undefined,
     className: typeof data.className === 'string' ? data.className : undefined,
     amount: data.amount,
-    status: asStatus(data.status, FINE_STATUSES, 'unpaid'),
-    createdAt: typeof data.createdAt === 'string' ? data.createdAt : undefined,
-    paidAt: typeof data.paidAt === 'string' ? data.paidAt : null,
+    status,
+    createdAt: toIsoString(data.createdAt),
+    paidAt: toIsoString(data.paidAt) ?? null,
   };
 }
 
@@ -52,14 +78,22 @@ function parsePayment(id: string, data: Record<string, unknown>): Payment | null
     return null;
   }
 
+  const fineId =
+    typeof data.attendanceId === 'string'
+      ? data.attendanceId
+      : typeof data.fineId === 'string'
+        ? data.fineId
+        : '';
+
   return {
     id,
-    fineId: typeof data.fineId === 'string' ? data.fineId : '',
+    fineId,
     userId: typeof data.userId === 'string' ? data.userId : '',
     amount: data.amount,
-    status: asStatus(data.status, PAYMENT_STATUSES, 'pending'),
-    createdAt: typeof data.createdAt === 'string' ? data.createdAt : undefined,
-    paidAt: typeof data.paidAt === 'string' ? data.paidAt : null,
+    status: asPaymentStatus(data.status, 'pending'),
+    createdAt: toIsoString(data.createdAt),
+    paidAt:
+      toIsoString(data.midtransTransactionTime) ?? toIsoString(data.paidAt) ?? null,
   };
 }
 
@@ -78,13 +112,13 @@ function reportUnavailable(kind: string, error: Error) {
 }
 
 /**
- * Tagihan denda.
+ * Tagihan denda keterlambatan (`lateFines`).
  */
 export function subscribeFines(
   onData: (feed: FinanceFeed<Fine>) => void,
 ): Unsubscribe {
   return onSnapshot(
-    collection(getFirebaseDb(), 'fines'),
+    collection(getFirebaseDb(), 'lateFines'),
     (snapshot) => {
       const items = snapshot.docs.flatMap((item) => {
         const parsed = parseFine(item.id, item.data());
@@ -94,20 +128,20 @@ export function subscribeFines(
       onData({ items, unavailable: false });
     },
     (error) => {
-      reportUnavailable('fines', error);
+      reportUnavailable('lateFines', error);
       onData({ items: [], unavailable: true });
     },
   );
 }
 
 /**
- * Pemabayaran
+ * Transaksi pembayaran denda (`paymentTransactions`).
  */
 export function subscribePayments(
   onData: (feed: FinanceFeed<Payment>) => void,
 ): Unsubscribe {
   return onSnapshot(
-    collection(getFirebaseDb(), 'payments'),
+    collection(getFirebaseDb(), 'paymentTransactions'),
     (snapshot) => {
       const items = snapshot.docs.flatMap((item) => {
         const parsed = parsePayment(item.id, item.data());
@@ -117,7 +151,7 @@ export function subscribePayments(
       onData({ items, unavailable: false });
     },
     (error) => {
-      reportUnavailable('payments', error);
+      reportUnavailable('paymentTransactions', error);
       onData({ items: [], unavailable: true });
     },
   );

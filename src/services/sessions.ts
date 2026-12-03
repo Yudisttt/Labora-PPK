@@ -245,10 +245,24 @@ export async function openSession(sessionId: string): Promise<void> {
     }
 
     const session = sessionSnapshot.data();
+    const labGroupId =
+      typeof scheduleData.labGroupId === 'string'
+        ? scheduleData.labGroupId.trim()
+        : '';
     const policy = session.startedAt
       ? null
       : await transaction.get(doc(db, 'settings', 'attendancePolicy'));
-    const gracePeriodMinutes = policy?.data()?.gracePeriodMinutes ?? 5;
+    const labGroup =
+      !session.startedAt && labGroupId.length > 0
+        ? await transaction.get(doc(db, 'labGroups', labGroupId))
+        : null;
+    const labGroupGrace = labGroup?.exists()
+      ? labGroup.data()?.gracePeriodMinutes
+      : undefined;
+    const gracePeriodMinutes =
+      typeof labGroupGrace === 'number'
+        ? labGroupGrace
+        : (policy?.data()?.gracePeriodMinutes ?? 5);
     const fineAmount = policy?.data()?.fineAmount ?? 5000;
     if (!session.startedAt && (
       !Number.isSafeInteger(gracePeriodMinutes) || gracePeriodMinutes < 0 ||

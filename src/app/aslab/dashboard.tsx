@@ -18,10 +18,16 @@ import { ThemedText } from '@/components/themed-text';
 import { Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { subscribeCourses } from '@/services/courses';
+import { subscribeFines, subscribePayments } from '@/services/finance';
 import { subscribeLabGroups } from '@/services/lab-groups';
 import { subscribeLabMembers } from '@/services/lab-members';
 import { useApp } from '@/state/app-context';
-import type { Course, LabGroup, LabMember } from '@/types';
+import type { Course, Fine, LabGroup, LabMember, Payment } from '@/types';
+import {
+  buildFinanceSummary,
+  enrichFines,
+  formatRupiah,
+} from '@/utils/finance-summary';
 import { formatDate } from '@/utils/format';
 import {
   LAB_ACTIVITY_ORDER,
@@ -31,6 +37,7 @@ import {
   getLabActivity,
   getLabHistory,
   getScheduleOverview,
+  isWithinPeriod,
   resolvePeriodRange,
   type LabActivityState,
   type LabHistoryItem,
@@ -38,7 +45,7 @@ import {
   type UpcomingScheduleItem,
 } from '@/utils/lab-status';
 
-type OverviewTab = 'kegiatan' | 'jadwal' | 'riwayat' | 'matkul';
+type OverviewTab = 'kegiatan' | 'jadwal' | 'riwayat' | 'keuangan' | 'matkul';
 type ActivityFilter = 'all' | 'berlangsung' | 'menunggu' | 'terjadwal' | 'selesai';
 
 const ACTIVITY_LABEL: Record<LabActivityState, string> = {
@@ -58,11 +65,13 @@ function normalizeName(value: string) {
 export default function AslabDashboardScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { schedules, sessions } = useApp();
+  const { schedules, sessions, getUser, getScheduleForSession } = useApp();
 
   const [courses, setCourses] = useState<Course[]>([]);
   const [labGroups, setLabGroups] = useState<LabGroup[]>([]);
   const [labMembers, setLabMembers] = useState<LabMember[]>([]);
+  const [fines, setFines] = useState<Fine[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -121,6 +130,14 @@ export default function AslabDashboardScreen() {
         },
         (error) => handleError('labMembers', error),
       ),
+      subscribeFines((feed) => {
+        if (!active) return;
+        setFines(feed.items);
+      }),
+      subscribePayments((feed) => {
+        if (!active) return;
+        setPayments(feed.items);
+      }),
     ];
 
     return () => {
@@ -254,7 +271,37 @@ export default function AslabDashboardScreen() {
     [labGroups, schedules, sessions, periodRange],
   );
 
-  /** Ringkasan keuangan dipindah ke layar /aslab/keuangan (SRS-39). */
+  /** Ringkasan & riwayat keuangan denda praktikum pada dashboard (SRS-39 & SRS-40). */
+  const enrichedFines = useMemo(
+    () => enrichFines(fines, getUser, getScheduleForSession),
+    [fines, getScheduleForSession, getUser],
+  );
+
+  const searchKey = searchQuery.trim().toLocaleLowerCase();
+
+  const periodFilteredFines = useMemo(
+    () =>
+      enrichedFines.filter((fine) => {
+        if (period !== 'semua') {
+          const dateKey = (fine.createdAt ?? '').slice(0, 10);
+          if (!dateKey || !isWithinPeriod(dateKey, periodRange)) {
+            return false;
+          }
+        }
+        if (!searchKey) return true;
+        return (
+          (fine.userName ?? fine.userId).toLocaleLowerCase().includes(searchKey) ||
+          (fine.course ?? '').toLocaleLowerCase().includes(searchKey) ||
+          (fine.labName ?? '').toLocaleLowerCase().includes(searchKey)
+        );
+      }),
+    [enrichedFines, period, periodRange, searchKey],
+  );
+
+  const financeSummary = useMemo(
+    () => buildFinanceSummary(periodFilteredFines, payments),
+    [payments, periodFilteredFines],
+  );
 
   const combinedSchedules = useMemo(
     () => [
@@ -263,8 +310,6 @@ export default function AslabDashboardScreen() {
     ],
     [scheduleOverview],
   );
-
-  const searchKey = searchQuery.trim().toLocaleLowerCase();
 
   /** Filter status kegiatan + pencarian dipakai bersama. */
   const visibleLabs = useMemo(
@@ -488,6 +533,7 @@ export default function AslabDashboardScreen() {
                   { key: 'kegiatan', label: 'Kegiatan', icon: 'pulse-outline' },
                   { key: 'jadwal', label: 'Jadwal Dekat', icon: 'time-outline' },
                   { key: 'riwayat', label: 'Riwayat', icon: 'time' },
+                  { key: 'keuangan', label: 'Keuangan', icon: 'wallet-outline' },
                   { key: 'matkul', label: 'Per Matkul', icon: 'bar-chart-outline' },
                 ] as {
                   key: OverviewTab;
@@ -776,6 +822,120 @@ export default function AslabDashboardScreen() {
                   </View>
                 )}
               </View>
+            ) : activeOverview === 'keuangan' ? (
+              <View style={styles.tabBody}>
+                <View style={styles.financeSummaryRow}>
+                  <View style={styles.financeStatBox}>
+                    <ThemedText style={styles.financeStatLabel}>Total Denda</ThemedText>
+                    <ThemedText style={styles.financeStatValue} numberOfLines={1} adjustsFontSizeToFit>
+                      {formatRupiah(financeSummary.totalBilled)}
+                    </ThemedText>
+                  </View>
+                  <View style={styles.financeStatBox}>
+                    <ThemedText style={styles.financeStatLabel}>Dibayar</ThemedText>
+                    <ThemedText style={styles.financeStatValue} numberOfLines={1} adjustsFontSizeToFit>
+                      {formatRupiah(financeSummary.totalPaid)}
+                    </ThemedText>
+                  </View>
+                  <View style={styles.financeStatBox}>
+                    <ThemedText style={styles.financeStatLabel}>Tunggakan</ThemedText>
+                    <ThemedText style={styles.financeStatValue} numberOfLines={1} adjustsFontSizeToFit>
+                      {formatRupiah(financeSummary.outstanding)}
+                    </ThemedText>
+                  </View>
+                </View>
+
+                {financeSummary.timeline.length === 0 ? (
+                  <EmptyOverviewCard
+                    title="Belum ada riwayat keuangan"
+                    subtitle="Tagihan dan pembayaran denda pada periode ini akan muncul otomatis."
+                    actionLabel="Buka Halaman Keuangan"
+                    onPress={() => router.push('/aslab/keuangan')}
+                  />
+                ) : (
+                  <View style={styles.cardList}>
+                    {financeSummary.timeline.slice(0, DASHBOARD_CARD_LIMIT).map((item) => {
+                      const isPaid = item.status === 'paid';
+                      const statusLabel =
+                        item.status === 'paid'
+                          ? 'Lunas'
+                          : item.status === 'pending'
+                            ? 'Pending'
+                            : item.status === 'failed'
+                              ? 'Gagal'
+                              : 'Belum Bayar';
+                      return (
+                        <Pressable
+                          key={item.id}
+                          accessibilityRole="button"
+                          onPress={() => router.push('/aslab/keuangan')}
+                          style={({ pressed }) => [
+                            styles.itemCard,
+                            pressed && styles.pressed,
+                          ]}>
+                          <View
+                            style={[
+                              styles.itemAvatar,
+                              {
+                                backgroundColor: isPaid
+                                  ? AslabTokens.primary
+                                  : AslabTokens.surfaceSoft,
+                              },
+                            ]}>
+                            <Ionicons
+                              name={isPaid ? 'checkmark' : 'wallet-outline'}
+                              size={16}
+                              color={isPaid ? '#FFFFFF' : AslabTokens.primary}
+                            />
+                          </View>
+
+                          <View style={styles.flex}>
+                            <ThemedText style={styles.itemTitle} numberOfLines={1}>
+                              {item.name}
+                            </ThemedText>
+                            <ThemedText style={styles.itemSubtitle} numberOfLines={1}>
+                              {item.course} · Kls {item.className} · Lab {item.labName}
+                            </ThemedText>
+                            <ThemedText style={styles.itemMeta} numberOfLines={1}>
+                              {item.createdAt ? formatDate(item.createdAt) : 'Tanggal tidak tercatat'}
+                            </ThemedText>
+                          </View>
+
+                          <View style={styles.financeRight}>
+                            <ThemedText style={styles.financeAmount}>
+                              {formatRupiah(item.amount)}
+                            </ThemedText>
+                            <ThemedText
+                              style={[
+                                styles.financeStatusText,
+                                { color: isPaid ? AslabTokens.primary : AslabTokens.inkMuted },
+                              ]}>
+                              {statusLabel}
+                            </ThemedText>
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => router.push('/aslab/keuangan')}
+                      style={({ pressed }) => [
+                        styles.moreButton,
+                        pressed && styles.pressed,
+                      ]}>
+                      <ThemedText style={styles.moreButtonText}>
+                        Lihat semua ({financeSummary.timeline.length}) transaksi
+                      </ThemedText>
+                      <Ionicons
+                        name="arrow-forward"
+                        size={14}
+                        color={AslabTokens.primary}
+                      />
+                    </Pressable>
+                  </View>
+                )}
+              </View>
             ) : (
               <View style={styles.tabBody}>
                 {visibleCourses.length === 0 ? (
@@ -860,7 +1020,7 @@ export default function AslabDashboardScreen() {
               </View>
 
               <ThemedText style={styles.filterSubtitle}>
-                Berlaku untuk Jadwal Dekat dan Riwayat di Pantauan Praktikum.
+                Berlaku untuk Jadwal Dekat, Riwayat, dan Keuangan di Pantauan Praktikum.
               </ThemedText>
 
               {PERIOD_OPTIONS.map((option) => {
@@ -1618,6 +1778,42 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.bold,
     fontSize: 12,
     color: AslabTokens.primary,
+  },
+  financeSummaryRow: {
+    flexDirection: 'row',
+    gap: Spacing.two,
+  },
+  financeStatBox: {
+    flex: 1,
+    backgroundColor: AslabTokens.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: AslabTokens.borderSubtle,
+    padding: Spacing.two + 2,
+    gap: 2,
+  },
+  financeStatLabel: {
+    fontFamily: Fonts.regular,
+    fontSize: 10,
+    color: AslabTokens.inkMuted,
+  },
+  financeStatValue: {
+    fontFamily: Fonts.bold,
+    fontSize: 13,
+    color: AslabTokens.ink,
+  },
+  financeRight: {
+    alignItems: 'flex-end',
+    gap: 2,
+  },
+  financeAmount: {
+    fontFamily: Fonts.bold,
+    fontSize: 12.5,
+    color: AslabTokens.ink,
+  },
+  financeStatusText: {
+    fontFamily: Fonts.semiBold,
+    fontSize: 10,
   },
   softInfoBox: {
     backgroundColor: AslabTokens.surface,

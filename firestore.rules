@@ -161,7 +161,6 @@ service cloud.firestore {
       allow delete: if ownsSchedule(scheduleId);
     }
 
-<<<<<<< HEAD
     // Koordinat dan radius presensi laboratorium. Dibaca semua pengguna yang
     // login, hanya aslab yang boleh mengubah.
     match /laboratories/{laboratoryId} {
@@ -282,7 +281,15 @@ service cloud.firestore {
 
     match /settings/attendancePolicy {
       allow get: if isStaff();
-      allow write: if false;
+      allow create, update: if isAslab()
+        && request.resource.data.keys().hasOnly(['gracePeriodMinutes', 'fineAmount'])
+        && request.resource.data.keys().hasAll(['gracePeriodMinutes', 'fineAmount'])
+        && request.resource.data.gracePeriodMinutes is int
+        && request.resource.data.gracePeriodMinutes >= 0
+        && request.resource.data.gracePeriodMinutes <= 120
+        && request.resource.data.fineAmount is int
+        && request.resource.data.fineAmount > 0;
+      allow delete: if false;
     }
 
     match /participants/{participantId} {
@@ -292,18 +299,38 @@ service cloud.firestore {
     }
 
     match /lateFines/{attendanceId} {
-      allow read: if isPraktikan() && resource.data.userId == request.auth.uid;
+      allow read: if isAslab()
+        || (isPraktikan() && resource.data.userId == request.auth.uid);
       allow write: if false;
     }
 
     match /paymentTransactions/{transactionId} {
-      allow read: if isPraktikan() && resource.data.userId == request.auth.uid;
+      allow read: if isAslab()
+        || (isPraktikan() && resource.data.userId == request.auth.uid);
       allow write: if false;
+    }
+
+    function labGroupGracePeriod(labGroupId, fallback) {
+      let path = /databases/$(database)/documents/labGroups/$(labGroupId);
+      return exists(path) && ('gracePeriodMinutes' in get(path).data)
+        ? get(path).data.gracePeriodMinutes
+        : fallback;
+    }
+
+    function expectedGracePeriod(schedule, policy) {
+      let fallback = policy.get('gracePeriodMinutes', 5);
+      return ('labGroupId' in schedule)
+        && schedule.labGroupId is string
+        && schedule.labGroupId.size() > 0
+        ? labGroupGracePeriod(schedule.labGroupId, fallback)
+        : fallback;
     }
 
     function validOpeningPolicy(previous, next) {
       let policyPath = /databases/$(database)/documents/settings/attendancePolicy;
       let policy = exists(policyPath) ? get(policyPath).data : {};
+      let schedule = get(/databases/$(database)/documents/schedules/$(previous.scheduleId)).data;
+      let gracePeriod = expectedGracePeriod(schedule, policy);
       return ('startedAt' in previous)
         ? next.startedAt == previous.startedAt
           && next.gracePeriodMinutes == previous.gracePeriodMinutes
@@ -311,7 +338,7 @@ service cloud.firestore {
         : next.startedAt == (previous.openedAt is timestamp ? previous.openedAt : request.time)
           && next.gracePeriodMinutes is int
           && next.gracePeriodMinutes >= 0
-          && next.gracePeriodMinutes == policy.get('gracePeriodMinutes', 5)
+          && next.gracePeriodMinutes == gracePeriod
           && next.fineAmount is int
           && next.fineAmount > 0
           && next.fineAmount == policy.get('fineAmount', 5000);
