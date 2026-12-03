@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -78,23 +78,6 @@ export default function PraktikanIzinScreen() {
   } | null>(null);
   const [retryKey, setRetryKey] = useState(0);
 
-  const availableSessions = useMemo(() => {
-    const currentSessionBySchedule = new Map<string, Session>();
-
-    sessions.forEach((session) => {
-      if (session.status === 'closed' || !getSchedule(session.scheduleId)) {
-        return;
-      }
-
-      const current = currentSessionBySchedule.get(session.scheduleId);
-      if (!current || session.status === 'open') {
-        currentSessionBySchedule.set(session.scheduleId, session);
-      }
-    });
-
-    return [...currentSessionBySchedule.values()];
-  }, [getSchedule, sessions]);
-
   useEffect(() => {
     if (!currentUser || currentUser.role !== 'praktikan') {
       return;
@@ -151,11 +134,15 @@ export default function PraktikanIzinScreen() {
             variant="page"
             title="Perizinan"
             subtitle="Pantau status pengajuan izin praktikummu."
-            stats={[
-              { label: 'Sesi Tersedia', value: availableSessions.length },
-              { label: 'Pengajuan Saya', value: requests.length },
-              { label: 'Disetujui', value: requests.filter((item) => item.status === 'approved').length },
-            ]}
+            showGreeting={false}
+            stats={[]}
+            backAction={{
+              label: 'Kembali',
+              onPress: () =>
+                router.canGoBack()
+                  ? router.back()
+                  : router.replace('/praktikan/jadwal'),
+            }}
           />
           <View style={styles.historySection}>
             <ThemedText type="smallBold" style={styles.sectionTitle}>

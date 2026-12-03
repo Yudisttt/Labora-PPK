@@ -61,7 +61,7 @@ export async function createFinePayment(attendanceId: string): Promise<string> {
 
   const token = await user.getIdToken();
   const response = await fetch(
-    `${getPaymentApiUrl()}/v1/fines/${encodeURIComponent(attendanceId)}/transactions`,
+    `${getPaymentApiUrl()}/api/v1/fines/${encodeURIComponent(attendanceId)}/transactions`,
     {
       method: 'POST',
       headers: {

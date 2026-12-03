@@ -3,7 +3,6 @@ import { useState } from 'react';
 import {
   Alert,
   Modal,
-  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -17,7 +16,11 @@ import { Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/state/auth-context';
 
-export function RoleSwitcher() {
+export function RoleSwitcher({
+  showGreetingText = true,
+}: {
+  showGreetingText?: boolean;
+}) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { currentUser, signOut } = useAuth();
@@ -49,26 +52,35 @@ export function RoleSwitcher() {
 
   return (
     <>
-      <View style={styles.headerBar}>
-        {/* Left: Cloud Icon + Greeting Meta */}
-        <View style={styles.leftContainer}>
-          <View style={styles.cloudIconBox}>
-            <Ionicons name="cloud-outline" size={24} color="#FFFFFF" />
+      <View
+        style={[
+          styles.headerBar,
+          !showGreetingText && styles.headerBarCompact,
+        ]}>
+        {showGreetingText ? (
+          <View style={styles.leftContainer}>
+            <View style={styles.cloudIconBox}>
+              <Ionicons name="cloud-outline" size={24} color="#FFFFFF" />
+            </View>
+            <View style={styles.greetingMeta}>
+              <ThemedText style={styles.greetingSmall}>
+                Halo {roleText},
+              </ThemedText>
+              <ThemedText
+                numberOfLines={2}
+                ellipsizeMode="tail"
+                style={styles.greetingName}>
+                {currentUser.name}
+              </ThemedText>
+            </View>
           </View>
-          <View style={styles.greetingMeta}>
-            <ThemedText style={styles.greetingSmall}>
-              Halo {roleText},
-            </ThemedText>
-            <ThemedText
-              numberOfLines={2}
-              ellipsizeMode="tail"
-              style={styles.greetingName}>
-              {currentUser.name}
-            </ThemedText>
-          </View>
-        </View>
+        ) : null}
 
-        <View style={styles.headerActions}>
+        <View
+          style={[
+            styles.headerActions,
+            !showGreetingText && styles.headerActionsOnly,
+          ]}>
           {currentUser.role === 'praktikan' ? (
             <Pressable
               accessibilityRole="button"
@@ -162,6 +174,10 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.three,
     paddingBottom: 16,
   },
+  headerBarCompact: {
+    paddingTop: 0,
+    paddingBottom: 0,
+  },
   leftContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -174,6 +190,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     flexShrink: 0,
+  },
+  headerActionsOnly: {
+    marginLeft: 'auto',
   },
   cloudIconBox: {
     width: 32,
@@ -205,18 +224,12 @@ const styles = StyleSheet.create({
     width: 44,
     height: 36,
     borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    backgroundColor: '#566442',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.3)',
+    borderColor: '#AAB394',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
-    ...(Platform.OS === 'web'
-      ? ({
-          backdropFilter: 'blur(12px)',
-          WebkitBackdropFilter: 'blur(12px)',
-        } as unknown as object)
-      : {}),
   },
   backdrop: {
     flex: 1,

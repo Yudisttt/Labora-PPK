@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
 import { router } from 'expo-router';
-import { BlurView } from 'expo-blur';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import * as WebBrowser from 'expo-web-browser';
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -405,10 +404,18 @@ export default function PresensiScreen() {
             </View>
             {openSchedules.length === 0 ? (
               <View style={styles.sessionCardShadow}>
-                <BlurView intensity={62} tint="light" style={[styles.sessionCard, styles.noOpenSession, { borderColor: theme.glassBorderHighlight }]}>
+                <View
+                  style={[
+                    styles.sessionCard,
+                    styles.noOpenSession,
+                    {
+                      backgroundColor: theme.glassInput,
+                      borderColor: theme.glassBorder,
+                    },
+                  ]}>
                   <ThemedText type="smallBold">Belum ada sesi yang dibuka</ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">Sesi akan muncul di sini setelah asisten membukanya.</ThemedText>
-                </BlurView>
+                </View>
               </View>
             ) : (
               <PaginatedCards
@@ -431,7 +438,7 @@ export default function PresensiScreen() {
                       : 'Menunggu Sesi Dibuka';
               return (
                 <View style={styles.sessionCardShadow}>
-                  <BlurView intensity={62} tint="light" style={[styles.sessionCard, { borderColor: sessionStatus === 'open' ? theme.primary : theme.glassBorderHighlight }]}>
+                  <View style={[styles.sessionCard, { backgroundColor: theme.glassInput, borderColor: sessionStatus === 'open' ? theme.primary : theme.glassBorder }]}>
                     <View style={styles.sessionCardHeader}>
                       <View style={styles.sessionCopy}>
                         <ThemedText type="subtitle">{schedule.praktikum}</ThemedText>
@@ -469,14 +476,14 @@ export default function PresensiScreen() {
                       </View>
                     ) : null}
                     <View style={styles.sessionActions}>
-                      <Pressable onPress={() => setSelectedSchedule(schedule)} style={({ pressed }) => [styles.detailButton, { borderColor: theme.glassBorder, backgroundColor: 'rgba(248, 242, 228, 0.62)' }, pressed && styles.pressed]}>
+                      <Pressable onPress={() => setSelectedSchedule(schedule)} style={({ pressed }) => [styles.detailButton, { borderColor: theme.glassBorder, backgroundColor: theme.backgroundElement }, pressed && styles.pressed]}>
                         <ThemedText type="smallBold" style={{ color: theme.primary }}>Lihat Detail Sesi</ThemedText>
                       </Pressable>
-                      <View style={[styles.attendancePill, { backgroundColor: attendanceLabel === 'Hadir' ? theme.successSoft : attendanceLabel === 'Alpha' ? theme.dangerSoft : attendanceLabel === 'Izin Disetujui' ? theme.warningSoft : 'rgba(248, 242, 228, 0.58)' }]}>
+                      <View style={[styles.attendancePill, { backgroundColor: attendanceLabel === 'Hadir' ? theme.successSoft : attendanceLabel === 'Alpha' ? theme.dangerSoft : attendanceLabel === 'Izin Disetujui' ? theme.warningSoft : theme.backgroundElement }]}>
                         <ThemedText type="smallBold" style={{ color: attendanceLabel === 'Hadir' ? theme.success : attendanceLabel === 'Alpha' ? theme.danger : theme.primary }}>{attendanceLabel}</ThemedText>
                       </View>
                     </View>
-                  </BlurView>
+                  </View>
                 </View>
                 );
                 }}
@@ -564,8 +571,8 @@ const styles = StyleSheet.create({
   content: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: Spacing.three, paddingTop: Spacing.two, gap: Spacing.three },
   activeSessionsSection: { gap: Spacing.two },
   activeSessionsHeading: { gap: Spacing.half, paddingHorizontal: Spacing.half },
-  sessionCardShadow: { alignSelf: 'stretch', borderRadius: 24, shadowColor: '#354024', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.14, shadowRadius: 12, elevation: 4 },
-  sessionCard: { padding: Spacing.three, gap: Spacing.one, borderWidth: 1, borderRadius: 24, overflow: 'hidden', backgroundColor: 'rgba(248, 242, 228, 0.7)' },
+  sessionCardShadow: { alignSelf: 'stretch', borderRadius: 24, shadowColor: '#354024', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 4, elevation: 1 },
+  sessionCard: { padding: Spacing.three, gap: Spacing.one, borderWidth: 1, borderRadius: 24, overflow: 'hidden', backgroundColor: '#F7F1E7' },
   noOpenSession: { minHeight: 90, justifyContent: 'center' },
   sessionCardHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   sessionCopy: { flex: 1, gap: Spacing.half },
@@ -574,16 +581,16 @@ const styles = StyleSheet.create({
   scannerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: Spacing.two },
   scannerToggle: { minHeight: 36, justifyContent: 'center', paddingHorizontal: Spacing.three, borderRadius: 999, borderWidth: 1 },
   disabled: { opacity: 0.55 },
-  notice: { padding: Spacing.three, borderRadius: 22, gap: Spacing.two, borderWidth: 1, borderColor: 'rgba(213, 200, 171, 0.68)', backgroundColor: 'rgba(248, 242, 228, 0.72)', shadowColor: '#354024', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 10, elevation: 3 },
+  notice: { padding: Spacing.three, borderRadius: 22, gap: Spacing.two, borderWidth: 1, borderColor: '#C8B995', backgroundColor: '#F7F1E7', shadowColor: '#354024', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 4, elevation: 1 },
   cameraFrame: { height: 360, borderWidth: 1, borderRadius: 28, overflow: 'hidden', backgroundColor: '#171914' },
   camera: { flex: 1 },
   scanGuide: { position: 'absolute', width: 220, height: 220, alignSelf: 'center', top: 70, borderWidth: 3, borderColor: '#FFFFFF', borderRadius: 28 },
   cameraOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0, 0, 0, 0.42)' },
-  resultCard: { padding: Spacing.three, borderRadius: 22, gap: Spacing.two, borderWidth: 1, borderColor: 'rgba(213, 200, 171, 0.68)', backgroundColor: 'rgba(248, 242, 228, 0.72)', shadowColor: '#354024', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 10, elevation: 3 },
+  resultCard: { padding: Spacing.three, borderRadius: 22, gap: Spacing.two, borderWidth: 1, borderColor: '#C8B995', backgroundColor: '#F7F1E7', shadowColor: '#354024', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 4, elevation: 1 },
   fineItem: { gap: Spacing.two, paddingVertical: Spacing.two },
   paymentHistoryButton: { alignSelf: 'flex-start', paddingVertical: Spacing.two },
   locationResult: { padding: Spacing.two, borderRadius: 12, gap: Spacing.half },
-  scheduleInfoBox: { flexDirection: 'row', alignItems: 'stretch', borderWidth: 1, borderRadius: 18, padding: Spacing.two, gap: Spacing.two, backgroundColor: 'rgba(248, 242, 228, 0.48)' },
+  scheduleInfoBox: { flexDirection: 'row', alignItems: 'stretch', borderWidth: 1, borderRadius: 18, padding: Spacing.two, gap: Spacing.two, backgroundColor: '#F7F1E7' },
   scheduleInfoColumn: { flex: 1, justifyContent: 'center', gap: Spacing.half },
   scheduleInfoDivider: { width: 1 },
   sessionActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: Spacing.two, marginTop: Spacing.one },

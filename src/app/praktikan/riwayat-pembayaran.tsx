@@ -127,7 +127,7 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.four,
     gap: Spacing.three,
   },
-  header: { gap: Spacing.two },
+  header: { gap: Spacing.three },
   pressed: { opacity: 0.7 },
   center: { alignItems: 'center', paddingVertical: Spacing.six, gap: Spacing.two },
   notice: { padding: Spacing.four, borderRadius: 18, gap: Spacing.two },

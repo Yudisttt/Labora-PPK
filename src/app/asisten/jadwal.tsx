@@ -1,6 +1,5 @@
 import { createSession } from '@/services/sessions';
 import { Ionicons } from '@expo/vector-icons';
-import { BlurView } from 'expo-blur';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -787,13 +786,12 @@ export default function AsistenJadwalScreen() {
                     );
 
                     return (
-                      <BlurView
-                        intensity={64}
-                        tint="light"
+                      <View
                         style={[
                           styles.scheduleCard,
                           {
-                            borderColor: isOpen ? theme.moss : 'rgba(255, 255, 255, 0.88)',
+                            backgroundColor: theme.glassInput,
+                            borderColor: isOpen ? theme.moss : theme.glassBorder,
                           },
                           isOpen && styles.scheduleCardActive,
                         ]}>
@@ -824,8 +822,8 @@ export default function AsistenJadwalScreen() {
                           style={[
                             styles.scheduleInfoBox,
                             {
-                              backgroundColor: 'rgba(255, 255, 255, 0.56)',
-                              borderColor: 'rgba(200, 185, 149, 0.45)',
+                              backgroundColor: theme.backgroundElement,
+                              borderColor: theme.glassBorder,
                             },
                           ]}>
                           <View style={styles.infoCol}>
@@ -1104,7 +1102,7 @@ export default function AsistenJadwalScreen() {
                             
                           )}
                         </View>
-                      </BlurView>
+                      </View>
                     );
                   }}
                 />
@@ -2593,18 +2591,12 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     gap: Spacing.three,
     overflow: 'hidden',
-    backgroundColor: 'rgba(255, 255, 255, 0.56)',
+    backgroundColor: '#F7F1E7',
     shadowColor: '#354024',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.14,
-    shadowRadius: 18,
-    elevation: 5,
-    ...(Platform.OS === 'web'
-      ? ({
-          backdropFilter: 'blur(18px)',
-          WebkitBackdropFilter: 'blur(18px)',
-        } as object)
-      : {}),
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.07,
+    shadowRadius: 8,
+    elevation: 2,
   },
   scheduleCardActive: {
     borderWidth: 2,

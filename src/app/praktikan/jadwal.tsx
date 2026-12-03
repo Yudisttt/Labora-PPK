@@ -1,7 +1,6 @@
-import { BlurView } from 'expo-blur';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DashboardCapsule, DashboardTabs } from '@/components/dashboard-ui';
@@ -285,9 +284,8 @@ export default function PraktikanJadwalScreen() {
                   accessibilityState={{ selected }}
                   onPress={() => setSelectedDate(date)}
                   style={[styles.dayChip, selected && styles.dayChipSelected, {
-                    backgroundColor: selected ? theme.primary : 'rgba(248, 242, 228, 0.78)',
-                    borderColor: selected ? 'rgba(255, 255, 255, 0.92)' : 'rgba(213, 200, 171, 0.7)',
-                    ...(Platform.OS === 'web' && !selected ? ({ backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)' } as object) : {}),
+                    backgroundColor: selected ? theme.primary : theme.glassInput,
+                    borderColor: selected ? theme.primary : theme.glassBorder,
                   }]}>
                   <ThemedText type="smallBold" style={{ color: selected ? theme.primaryText : theme.primary }}>{shortDay}</ThemedText>
                   <ThemedText type="smallBold" style={{ color: selected ? theme.primaryText : theme.primary }}>{dateNumber}</ThemedText>
@@ -302,8 +300,8 @@ export default function PraktikanJadwalScreen() {
               style={[
                 styles.enrolledSection,
                 {
-                  backgroundColor: 'rgba(237, 229, 212, 0.82)',
-                  borderColor: '#DDD2BC',
+                  backgroundColor: theme.glassCard,
+                  borderColor: theme.glassBorder,
                 },
               ]}>
               <View style={styles.enrolledHeader}>
@@ -313,10 +311,14 @@ export default function PraktikanJadwalScreen() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Lihat detail ${myLabGroups.length} lab terdaftar`}
+                  accessibilityHint="Membuka daftar laboratorium yang kamu ikuti"
                   onPress={() => setEnrolledLabsVisible(true)}
                   style={({ pressed }) => [
                     styles.enrolledDetailButton,
-                    { borderColor: theme.glassBorderHighlight },
+                    {
+                      backgroundColor: theme.backgroundElement,
+                      borderColor: theme.glassBorder,
+                    },
                     pressed && styles.pressed,
                   ]}>
                   <ThemedText type="smallBold" style={{ color: theme.primary }}>
@@ -355,7 +357,7 @@ export default function PraktikanJadwalScreen() {
                 const laboratories = [...new Set(practicumEntries.map((schedule) => schedule.ruang))].join(', ');
 
                 return (
-                  <BlurView intensity={68} tint="light" style={[styles.historyCard, { backgroundColor: '#EDE5D4', borderColor: expanded ? theme.primary : '#DDD2BC' }]}>
+                  <View style={[styles.historyCard, { backgroundColor: '#EDE5D4', borderColor: expanded ? theme.primary : '#DDD2BC' }]}>
                     <Pressable
                       accessibilityRole="button"
                       accessibilityState={{ expanded }}
@@ -430,7 +432,7 @@ export default function PraktikanJadwalScreen() {
                         )}
                       </View>
                     ) : null}
-                  </BlurView>
+                  </View>
                 );
                   }}
                 />
@@ -468,11 +470,8 @@ export default function PraktikanJadwalScreen() {
                     style={[
                       styles.eventCard,
                       {
-                        backgroundColor: 'rgba(255, 255, 255, 0.64)',
-                        borderColor: 'rgba(255, 255, 255, 0.94)',
-                        ...(Platform.OS === 'web'
-                          ? ({ backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)' } as object)
-                          : {}),
+                        backgroundColor: theme.glassInput,
+                        borderColor: theme.glassBorder,
                       },
                     ]}>
                     <ThemedText type="smallBold" style={styles.course}>{schedule.praktikum}</ThemedText>
@@ -486,7 +485,7 @@ export default function PraktikanJadwalScreen() {
                         const entry = schedule.entries.find((item) => getDayName(item.date) === selectedDay) ?? schedule.entries[0];
                         if (entry) setSelectedSchedule(entry);
                       }}
-                      style={({ pressed }) => [styles.detailButton, { borderColor: theme.glassBorderHighlight, backgroundColor: 'rgba(255,255,255,0.5)' }, pressed && styles.pressed]}>
+                      style={({ pressed }) => [styles.detailButton, { borderColor: theme.glassBorder, backgroundColor: theme.backgroundElement }, pressed && styles.pressed]}>
                       <ThemedText type="smallBold" style={{ color: theme.primary }}>Detail Sesi</ThemedText>
                     </Pressable>
                   </View>
@@ -517,7 +516,17 @@ export default function PraktikanJadwalScreen() {
                   paddingBottom: insets.bottom + Spacing.three,
                 },
               ]}>
-              <View style={styles.sheetHandle} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Tutup detail lab terdaftar"
+                hitSlop={12}
+                onPress={() => setEnrolledLabsVisible(false)}
+                style={({ pressed }) => [
+                  styles.enrolledHandleButton,
+                  pressed && styles.pressed,
+                ]}>
+                <View style={[styles.sheetHandle, { marginBottom: 0 }]} />
+              </Pressable>
               <View style={styles.detailHeader}>
                 <View style={styles.historyTitleBlock}>
                   <ThemedText type="title">Lab Terdaftar</ThemedText>
@@ -539,13 +548,6 @@ export default function PraktikanJadwalScreen() {
                   </View>
                 ))}
               </ScrollView>
-              <Pressable
-                onPress={() => setEnrolledLabsVisible(false)}
-                style={[styles.closeButton, { backgroundColor: theme.primary }]}>
-                <ThemedText type="smallBold" style={{ color: theme.primaryText }}>
-                  Tutup
-                </ThemedText>
-              </Pressable>
             </ThemedView>
           </View>
         </Modal>
@@ -599,22 +601,22 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F6F3EC' },
   content: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: Spacing.three, paddingTop: 0, paddingBottom: Spacing.three, gap: Spacing.three },
   daySelector: { gap: Spacing.two, paddingVertical: Spacing.one, marginTop: Spacing.one },
-  dayChip: { width: 58, alignItems: 'center', gap: Spacing.half, paddingHorizontal: Spacing.one, paddingVertical: Spacing.two, borderWidth: 1, ...LEAF_SMALL, shadowColor: '#354024', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.12, shadowRadius: 9, elevation: 3 },
-  dayChipSelected: { shadowColor: '#354024', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 4 },
+  dayChip: { width: 58, alignItems: 'center', gap: Spacing.half, paddingHorizontal: Spacing.one, paddingVertical: Spacing.two, borderWidth: 1, ...LEAF_SMALL, shadowColor: '#354024', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 4, elevation: 1 },
+  dayChipSelected: { shadowColor: '#354024', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4, elevation: 2 },
   enrolledSection: {
     borderWidth: 1,
     borderRadius: 18,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
     shadowColor: '#354024',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 1,
   },
   enrolledHeading: { color: '#242B18' },
   enrolledHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
-  enrolledDetailButton: { borderWidth: 1, borderRadius: 999, paddingHorizontal: Spacing.two, paddingVertical: Spacing.one },
+  enrolledDetailButton: { minHeight: 40, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 999, paddingHorizontal: Spacing.three, paddingVertical: Spacing.one },
   enrolledCard: {
     width: '100%',
     paddingHorizontal: Spacing.three,
@@ -638,11 +640,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     gap: Spacing.two,
   },
+  enrolledHandleButton: {
+    width: '100%',
+    minHeight: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   enrolledLabScroll: { flex: 1 },
   enrolledLabList: { gap: Spacing.two, paddingBottom: Spacing.one },
   agendaGroup: { gap: Spacing.two },
   historyList: { gap: Spacing.three },
-  historyCard: { padding: Spacing.three, borderWidth: 1, ...LEAF_CARD, gap: Spacing.one, overflow: 'hidden', shadowColor: '#354024', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.12, shadowRadius: 16, elevation: 4 },
+  historyCard: { padding: Spacing.three, borderWidth: 1, ...LEAF_CARD, gap: Spacing.one, overflow: 'hidden', shadowColor: '#354024', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.07, shadowRadius: 8, elevation: 2 },
   historyToggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two, minHeight: 40 },
   historyTitleBlock: { flex: 1, gap: Spacing.half },
   historySummary: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.three },
@@ -654,7 +662,7 @@ const styles = StyleSheet.create({
   agendaRow: { flexDirection: 'row', alignItems: 'stretch', gap: Spacing.two },
   timeRail: { width: 52, alignItems: 'center', paddingTop: Spacing.two, gap: Spacing.one },
   timeline: { flex: 1, width: 1, minHeight: 22, opacity: 0.55 },
-  eventCard: { flex: 1, padding: Spacing.three, borderWidth: 1, ...LEAF_CARD, gap: Spacing.one, overflow: 'hidden', shadowColor: '#354024', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.14, shadowRadius: 18, elevation: 5 },
+  eventCard: { flex: 1, padding: Spacing.three, borderWidth: 1, ...LEAF_CARD, gap: Spacing.one, overflow: 'hidden', shadowColor: '#354024', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.07, shadowRadius: 8, elevation: 2 },
   course: { flexShrink: 1 },
   eventFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two, marginTop: Spacing.one },
   detailButton: { alignSelf: 'flex-start', borderWidth: 1, borderRadius: 999, paddingHorizontal: Spacing.two, paddingVertical: Spacing.one, marginTop: Spacing.one },

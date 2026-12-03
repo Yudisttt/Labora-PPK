@@ -1,12 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BackButton } from '@/components/back-button';
+import { PageHeaderCard } from '@/components/dashboard-ui';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { getFirebaseAuth } from '@/services/firebase';
 import { openMidtransCheckout } from '@/services/payment-checkout';
 import {
   createSandboxCheckout,
@@ -17,7 +21,6 @@ import {
   createFinePayment,
   subscribeToPaymentTransactionsForUser,
 } from '@/services/payments';
-import { getFirebaseAuth } from '@/services/firebase';
 import { subscribeToLateFinesForUser } from '@/services/sessions';
 import { useApp } from '@/state/app-context';
 import type { LateFine, PaymentTransaction } from '@/types';
@@ -317,12 +320,15 @@ export default function PraktikanPembayaranScreen() {
             styles.content,
             { paddingBottom: insets.bottom + 112 },
           ]}>
-          <View style={styles.heading}>
-            <ThemedText type="title">Pembayaran</ThemedText>
-            <ThemedText themeColor="textSecondary">
-              Tagihan denda dan riwayat transaksi praktikum.
-            </ThemedText>
-          </View>
+          <BackButton
+            onPress={() =>
+              router.canGoBack() ? router.back() : router.replace('/praktikan/jadwal')
+            }
+          />
+          <PageHeaderCard
+            title="Pembayaran"
+            subtitle="Tagihan denda dan riwayat transaksi praktikum."
+          />
 
           <View
             accessibilityRole="tablist"
@@ -681,7 +687,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   safeArea: { flex: 1 },
   content: { gap: Spacing.three, padding: Spacing.three },
-  heading: { gap: Spacing.one },
   listHeading: {
     flexDirection: 'row',
     alignItems: 'center',

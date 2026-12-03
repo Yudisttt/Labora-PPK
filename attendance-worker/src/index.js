@@ -511,6 +511,17 @@ async function handleCheckIn(request, env) {
           createdAt: checkedInAt,
         },
       });
+      documentsToCreate.push({
+        collection: `users/${userId}/notifications`,
+        id: `fine_${attendanceId}`,
+        fields: {
+          title: 'Tagihan denda baru',
+          body: `Denda praktikum sebesar Rp${fineAmount.toLocaleString('id-ID')} telah diterbitkan.`,
+          type: 'fine_bill_created',
+          destination: 'praktikan/pembayaran',
+          createdAt: checkedInAt,
+        },
+      });
     }
 
     await commitCreates(projectId, accessToken, transactionId, documentsToCreate);
@@ -659,6 +670,17 @@ async function handleManualAttendance(request, env) {
             userId: input.userId,
             amount: fineAmount,
             status: 'unpaid',
+            createdAt: now,
+          },
+        });
+        documentsToCreate.push({
+          collection: `users/${input.userId}/notifications`,
+          id: `fine_${attendanceId}`,
+          fields: {
+            title: 'Tagihan denda baru',
+            body: `Denda praktikum sebesar Rp${fineAmount.toLocaleString('id-ID')} telah diterbitkan.`,
+            type: 'fine_bill_created',
+            destination: 'praktikan/pembayaran',
             createdAt: now,
           },
         });

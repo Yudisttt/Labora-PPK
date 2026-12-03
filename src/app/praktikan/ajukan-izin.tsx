@@ -158,6 +158,8 @@ export default function AjukanIzinScreen() {
               variant="page"
               title="Ajukan Izin Baru"
               subtitle="Pilih sesi praktikum dan jelaskan alasan ketidakhadiranmu."
+              style={{ gap: Spacing.three }}
+              showGreetingText={false}
               stats={[]}
               backAction={{ label: 'Kembali', onPress: () => router.replace('/praktikan/izin') }}
             />
@@ -191,12 +193,9 @@ export default function AjukanIzinScreen() {
                         styles.sessionOption,
                         {
                           backgroundColor: selected
-                            ? 'rgba(136, 144, 99, 0.24)'
-                            : 'rgba(255, 255, 255, 0.42)',
-                          backgroundImage: selected
-                            ? `linear-gradient(145deg, rgba(255, 255, 255, 0.82) 0%, rgba(136, 144, 99, 0.24) 100%)`
-                            : 'linear-gradient(145deg, rgba(255, 255, 255, 0.78) 0%, rgba(237, 228, 213, 0.5) 100%)',
-                          borderColor: selected ? theme.glassBorderHighlight : 'rgba(255, 255, 255, 0.82)',
+                            ? theme.glassGreenLight
+                            : theme.glassInput,
+                          borderColor: selected ? theme.moss : theme.glassBorder,
                         },
                         pressed && styles.pressed,
                       ]}
@@ -239,9 +238,8 @@ export default function AjukanIzinScreen() {
                 styles.reasonInput,
                 {
                   color: theme.text,
-                  backgroundColor: 'rgba(247, 241, 231, 0.58)',
-                  backgroundImage: 'linear-gradient(145deg, rgba(255, 255, 255, 0.8) 0%, rgba(237, 228, 213, 0.52) 100%)',
-                  borderColor: theme.glassBorderHighlight,
+                  backgroundColor: theme.glassInput,
+                  borderColor: theme.glassBorder,
                 },
               ]}
             />
@@ -309,7 +307,8 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
     paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
+    paddingTop: Spacing.four,
+    paddingBottom: Spacing.four,
     gap: Spacing.four,
   },
   formCard: { padding: Spacing.three, gap: Spacing.two, borderRadius: 18, borderWidth: 1.5 },
