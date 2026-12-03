@@ -24,11 +24,11 @@ export const Colors = {
     warningSoft: "#CFBB99",
     danger: "#B42318",
     dangerSoft: "#FDECEA",
-    // Opaque surfaces avoid Android alpha-layer artifacts on nested cards.
-    glassGreen: "rgba(53, 64, 36, 0.45)",
-    glassGreenLight: "rgba(136, 144, 99, 0.25)",
-    glassGreenBorder: "rgba(53, 64, 36, 0.4)",
-    glassGreenSheen: "rgba(255, 255, 255, 0.45)",
+    // Solid surfaces avoid Android alpha-layer artifacts on nested cards.
+    glassGreen: "#40502C",
+    glassGreenLight: "#E5EAD8",
+    glassGreenBorder: "#889063",
+    glassGreenSheen: "#FFFFFF",
     glassCard: "#EDE4D5",
     glassBorder: "#C8B995",
     glassBorderHighlight: "rgba(255, 255, 255, 0.65)",
@@ -50,11 +50,11 @@ export const Colors = {
     warningSoft: "#CFBB99",
     danger: "#B42318",
     dangerSoft: "#FDECEA",
-    // Tinted Green Glass - Kaca hijau transparan tembus warna krem background
-    glassGreen: "rgba(53, 64, 36, 0.45)",
-    glassGreenLight: "rgba(136, 144, 99, 0.25)",
-    glassGreenBorder: "rgba(53, 64, 36, 0.4)",
-    glassGreenSheen: "rgba(255, 255, 255, 0.45)",
+    // Solid surfaces avoid Android alpha-layer artifacts on nested cards.
+    glassGreen: "#40502C",
+    glassGreenLight: "#E5EAD8",
+    glassGreenBorder: "#889063",
+    glassGreenSheen: "#FFFFFF",
     glassCard: "#EDE4D5",
     glassBorder: "#C8B995",
     glassBorderHighlight: "rgba(255, 255, 255, 0.65)",

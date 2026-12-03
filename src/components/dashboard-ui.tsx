@@ -2,7 +2,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useId, type ReactNode } from 'react';
 import {
-  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -71,9 +70,6 @@ export function PageHeaderCard({
           backgroundImage: `linear-gradient(135deg, ${theme.moss} 0%, #40502C 88%)`,
           borderColor: theme.glassBorderHighlight,
           shadowColor: theme.primary,
-          ...(Platform.OS === 'web'
-            ? ({ backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' } as object)
-            : {}),
         },
         compact && dashboardStyles.compactPageTitleCard,
         style,
@@ -213,14 +209,11 @@ export function DashboardCapsule({
             dashboardStyles.titleCard,
             tone === 'light' && dashboardStyles.titleCardInset,
             {
-              backgroundColor: isPastel ? 'rgba(240, 230, 216, 0.36)' : theme.glassGreen,
+              backgroundColor: isPastel ? theme.glassCard : theme.glassGreen,
               backgroundImage: isPastel
-                ? 'linear-gradient(135deg, rgba(240, 230, 216, 0.5) 0%, rgba(229, 215, 196, 0.24) 88%)'
+                ? undefined
                 : `linear-gradient(135deg, ${theme.moss} 0%, ${sweepBase} 88%)`,
-              borderColor: isPastel ? 'rgba(200, 185, 149, 0.58)' : theme.glassBorderHighlight,
-              ...(Platform.OS === 'web'
-                ? ({ backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' } as object)
-                : {}),
+              borderColor: isPastel ? theme.glassBorder : theme.glassBorderHighlight,
             },
           ]}>
           <ThemedText style={[dashboardStyles.title, { color: headerTextColor }]}>
@@ -242,8 +235,8 @@ export function DashboardCapsule({
               style={({ pressed }) => [
                 dashboardStyles.action,
                 {
-                  backgroundColor: theme.glassGreenLight,
-                  borderColor: theme.glassBorderHighlight,
+                  backgroundColor: isPastel ? '#E5D7C4' : '#566442',
+                  borderColor: isPastel ? theme.glassBorder : '#AAB394',
                 },
                 pressed && dashboardStyles.pressed,
               ]}>
@@ -268,25 +261,14 @@ export function DashboardCapsule({
                 dashboardStyles.stat,
                 statStyle,
                 {
-                  backgroundColor: stat.active
-                    ? theme.moss
-                    : isPastel
-                      ? 'rgba(240, 230, 216, 0.36)'
-                      : 'rgba(255, 255, 255, 0.14)',
-                  ...(isPastel && !stat.active
-                    ? ({
-                        backgroundImage:
-                          'linear-gradient(135deg, rgba(240, 230, 216, 0.5) 0%, rgba(229, 215, 196, 0.24) 88%)',
-                      } as object)
-                    : {}),
-                  borderColor: stat.active
-                    ? 'rgba(255, 255, 255, 0.76)'
-                    : isPastel
-                      ? 'rgba(200, 185, 149, 0.58)'
-                      : 'rgba(255, 255, 255, 0.48)',
-                  ...(Platform.OS === 'web'
-                    ? ({ backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' } as object)
-                    : {}),
+                  backgroundColor: isPastel
+                    ? stat.active
+                      ? '#E5D7C4'
+                      : '#F7F1E7'
+                    : stat.active
+                      ? theme.moss
+                      : '#566442',
+                  borderColor: isPastel ? '#C8B995' : '#AAB394',
                 },
                 pressed && dashboardStyles.pressed,
               ]}>
@@ -315,11 +297,11 @@ export function DashboardCapsule({
                 dashboardStyles.badgePill,
                 {
                   backgroundColor: isPastel
-                    ? 'rgba(53, 64, 36, 0.1)'
-                    : 'rgba(255, 255, 255, 0.22)',
+                    ? '#E5EAD8'
+                    : '#566442',
                   borderColor: isPastel
-                    ? 'rgba(53, 64, 36, 0.22)'
-                    : 'rgba(255, 255, 255, 0.42)',
+                    ? theme.glassBorder
+                    : '#AAB394',
                 },
               ]}>
               <Ionicons
@@ -411,9 +393,6 @@ export function DashboardTabs({
         {
           backgroundColor: '#EDE8DC',
           borderColor: '#E6E0D2',
-          ...(Platform.OS === 'web'
-            ? ({ backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' } as object)
-            : {}),
         },
       ]}>
       {tabs.map((tab) => (
@@ -626,10 +605,10 @@ const dashboardStyles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 4,
     shadowColor: '#354024',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.16,
-    shadowRadius: 14,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 2,
   },
   statValue: {
     fontFamily: Fonts.bold,

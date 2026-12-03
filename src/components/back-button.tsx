@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Platform, Pressable, StyleSheet, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, type ViewStyle } from 'react-native';
 
 import { useTheme } from '@/hooks/use-theme';
 
@@ -27,11 +27,8 @@ export function BackButton({
       style={({ pressed }) => [
         styles.button,
         {
-          backgroundColor: '#FFFFFF',
-          borderColor: 'rgba(53, 64, 36, 0.14)',
-          ...(Platform.OS === 'web'
-            ? ({ backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)' } as object)
-            : {}),
+          backgroundColor: theme.backgroundElement,
+          borderColor: theme.glassBorder,
         },
         pressed && styles.pressed,
         style,

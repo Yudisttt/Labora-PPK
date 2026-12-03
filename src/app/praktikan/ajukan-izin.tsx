@@ -193,12 +193,9 @@ export default function AjukanIzinScreen() {
                         styles.sessionOption,
                         {
                           backgroundColor: selected
-                            ? 'rgba(136, 144, 99, 0.24)'
-                            : 'rgba(255, 255, 255, 0.42)',
-                          backgroundImage: selected
-                            ? `linear-gradient(145deg, rgba(255, 255, 255, 0.82) 0%, rgba(136, 144, 99, 0.24) 100%)`
-                            : 'linear-gradient(145deg, rgba(255, 255, 255, 0.78) 0%, rgba(237, 228, 213, 0.5) 100%)',
-                          borderColor: selected ? theme.glassBorderHighlight : 'rgba(255, 255, 255, 0.82)',
+                            ? theme.glassGreenLight
+                            : theme.glassInput,
+                          borderColor: selected ? theme.moss : theme.glassBorder,
                         },
                         pressed && styles.pressed,
                       ]}
@@ -241,9 +238,8 @@ export default function AjukanIzinScreen() {
                 styles.reasonInput,
                 {
                   color: theme.text,
-                  backgroundColor: 'rgba(247, 241, 231, 0.58)',
-                  backgroundImage: 'linear-gradient(145deg, rgba(255, 255, 255, 0.8) 0%, rgba(237, 228, 213, 0.52) 100%)',
-                  borderColor: theme.glassBorderHighlight,
+                  backgroundColor: theme.glassInput,
+                  borderColor: theme.glassBorder,
                 },
               ]}
             />

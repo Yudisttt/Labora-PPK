@@ -4,7 +4,6 @@ import {
   View,
   ScrollView,
   Pressable,
-  Platform,
   Alert,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -249,13 +248,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 8,
-    backgroundColor: 'rgba(253, 251, 247, 0.92)',
+    backgroundColor: '#FDFBF7',
     borderBottomWidth: 1,
-    borderColor: 'rgba(136, 144, 99, 0.25)',
+    borderColor: '#C8B995',
     zIndex: 10,
-    ...(Platform.OS === 'web'
-      ? ({ backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)' } as any)
-      : {}),
   },
   roundIconBtn: {
     width: 38,
@@ -276,7 +272,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   bottomDrawer: {
-    backgroundColor: 'rgba(253, 251, 247, 0.95)',
+    backgroundColor: '#FDFBF7',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderTopWidth: 1.5,
@@ -285,13 +281,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     gap: 10,
     shadowColor: '#3A2E12',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    elevation: 10,
-    ...(Platform.OS === 'web'
-      ? ({ backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' } as any)
-      : {}),
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
   },
   labChipsScroll: {
     gap: 8,

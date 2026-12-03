@@ -1,7 +1,6 @@
-import { BlurView } from 'expo-blur';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -81,15 +80,15 @@ export default function AsistenPresensiScreen() {
             }}
           />
           {error ? (
-            <BlurView intensity={42} tint="light" style={[styles.card, styles.glassCard, { borderColor: theme.danger }]}>
+            <View style={[styles.card, styles.glassCard, { borderColor: theme.danger }]}>
               <ThemedText type="small" style={{ color: theme.danger }}>{error}</ThemedText>
-            </BlurView>
+            </View>
           ) : null}
           {openSessions.length === 0 ? (
-            <BlurView intensity={42} tint="light" style={[styles.card, styles.glassCard, { borderColor: theme.glassBorder }]}>
+            <View style={[styles.card, styles.glassCard, { borderColor: theme.glassBorder }]}>
               <ThemedText type="smallBold">Belum ada sesi yang dibuka</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">Buka sesi dari halaman Sesi untuk menampilkan QR presensi.</ThemedText>
-            </BlurView>
+            </View>
           ) : (
             <PaginatedCards
               items={openSessions}
@@ -98,7 +97,7 @@ export default function AsistenPresensiScreen() {
             const schedule = getScheduleForSession(session.id);
             const code = qrCodes[session.id];
             return (
-              <BlurView intensity={42} tint="light" style={[styles.card, styles.glassCard, { borderColor: theme.glassBorder }]}>
+              <View style={[styles.card, styles.glassCard, { borderColor: theme.glassBorder }]}>
                 <View style={styles.cardHeading}>
                   <View style={styles.titleBlock}>
                     <ThemedText type="subtitle">{schedule?.praktikum ?? 'Praktikum'}</ThemedText>
@@ -128,7 +127,7 @@ export default function AsistenPresensiScreen() {
                 <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>
                   QR berlaku untuk sesi ini selama sesi masih dibuka.
                 </ThemedText>
-              </BlurView>
+              </View>
               );
               }}
             />
@@ -167,7 +166,7 @@ export default function AsistenPresensiScreen() {
             ).sort((a, b) => a.name.localeCompare(b.name));
 
             return (
-              <BlurView intensity={42} tint="light" style={[styles.card, styles.glassCard, { borderColor: theme.glassBorder }]}>
+              <View style={[styles.card, styles.glassCard, { borderColor: theme.glassBorder }]}>
                 <View style={styles.manualHeading}>
                   <View style={styles.titleBlock}>
                     <ThemedText type="subtitle">Presensi Manual</ThemedText>
@@ -216,7 +215,7 @@ export default function AsistenPresensiScreen() {
                     }}
                   />
                 )}
-              </BlurView>
+              </View>
               );
             }}
           />
@@ -265,11 +264,11 @@ const styles = StyleSheet.create({
   content: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: Spacing.three, gap: Spacing.three },
   heading: { gap: Spacing.one },
   card: { padding: Spacing.three, borderWidth: 1, borderRadius: 20, gap: Spacing.two, overflow: 'hidden' },
-  glassCard: { backgroundColor: 'rgba(255,255,255,0.28)', ...(Platform.OS === 'web' ? { backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' } as object : {}) },
+  glassCard: { backgroundColor: '#F7F1E7' },
   cardHeading: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   titleBlock: { flex: 1, gap: Spacing.half },
   qrContainer: { width: '100%', maxWidth: 280, aspectRatio: 1, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', padding: Spacing.three, borderRadius: 20, backgroundColor: '#FFFFFF' },
-  qrLoading: { minHeight: 64, alignItems: 'center', justifyContent: 'center', padding: Spacing.two, borderRadius: 14, borderWidth: 1, backgroundColor: 'rgba(255,255,255,0.45)' },
+  qrLoading: { minHeight: 64, alignItems: 'center', justifyContent: 'center', padding: Spacing.two, borderRadius: 14, borderWidth: 1, backgroundColor: '#F7F1E7' },
   backButton: { alignSelf: 'center', minWidth: 136, alignItems: 'center', paddingHorizontal: Spacing.four, paddingVertical: Spacing.two, borderRadius: 999, borderWidth: 1 },
   pressed: { opacity: 0.75 },
   helper: { textAlign: 'center' },
