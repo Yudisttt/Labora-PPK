@@ -1,8 +1,10 @@
 import { router, usePathname } from 'expo-router';
-import { StyleSheet, View, Pressable, Platform } from 'react-native';
+import { Modal, StyleSheet, View, Pressable, Platform, Text } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
+import { useTheme } from '@/hooks/use-theme';
 
 export type TabItem = {
   key: string;
@@ -10,6 +12,13 @@ export type TabItem = {
   iconName: keyof typeof Ionicons.glyphMap;
   route: string;
   isCenter?: boolean;
+  isMore?: boolean;
+  menuItems?: {
+    key: string;
+    label: string;
+    iconName: keyof typeof Ionicons.glyphMap;
+    route: string;
+  }[];
   onPress?: () => void;
 };
 
@@ -18,8 +27,10 @@ type FloatingNavBarProps = {
 };
 
 export function FloatingNavBar({ tabs }: FloatingNavBarProps) {
+  const theme = useTheme();
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
+  const [moreMenuVisible, setMoreMenuVisible] = useState(false);
 
   const bottomInset = Math.max(insets.bottom, 16);
 
@@ -39,7 +50,9 @@ export function FloatingNavBar({ tabs }: FloatingNavBarProps) {
         ]}>
         <View style={styles.tabsRow}>
           {tabs.map((tab) => {
-            const isActive = pathname === tab.route;
+            const isActive = tab.isMore
+              ? tab.menuItems?.some((item) => pathname === item.route) ?? false
+              : pathname === tab.route;
 
             if (tab.isCenter) {
               return (
@@ -66,6 +79,37 @@ export function FloatingNavBar({ tabs }: FloatingNavBarProps) {
                     </View>
                   </Pressable>
                 </View>
+              );
+            }
+
+            if (tab.isMore) {
+              return (
+                <Pressable
+                  key={tab.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={tab.label}
+                  accessibilityState={{ expanded: moreMenuVisible }}
+                  onPress={() => setMoreMenuVisible(true)}
+                  style={({ pressed }) => [
+                    styles.tabItem,
+                    pressed && styles.pressed,
+                  ]}>
+                  <View style={styles.iconWrapper}>
+                    <Ionicons
+                      name={tab.iconName}
+                      size={22}
+                      color={isActive || moreMenuVisible ? theme.primary : '#9E9481'}
+                    />
+                    {(isActive || moreMenuVisible) && (
+                      <View
+                        style={[
+                          styles.activeDot,
+                          { backgroundColor: theme.primary },
+                        ]}
+                      />
+                    )}
+                  </View>
+                </Pressable>
               );
             }
 
@@ -99,6 +143,80 @@ export function FloatingNavBar({ tabs }: FloatingNavBarProps) {
           })}
         </View>
       </BlurView>
+      <Modal
+        visible={moreMenuVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setMoreMenuVisible(false)}>
+        <View style={styles.modalRoot}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Tutup menu"
+            onPress={() => setMoreMenuVisible(false)}
+            style={styles.modalBackdrop}
+          />
+          <View
+            style={[
+              styles.menuSheet,
+              {
+                backgroundColor: theme.background,
+                borderColor: theme.glassBorder,
+                paddingBottom: Math.max(insets.bottom, 20) + 12,
+              },
+            ]}>
+            <View style={[styles.sheetHandle, { backgroundColor: theme.border }]} />
+            <View style={styles.sheetHeading}>
+              <View>
+                <Text style={[styles.sheetTitle, { color: theme.text }]}>Menu lainnya</Text>
+                <Text style={[styles.sheetSubtitle, { color: theme.textSecondary }]}>
+                  Akses fitur tambahan praktikan
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Tutup menu"
+                onPress={() => setMoreMenuVisible(false)}
+                hitSlop={10}
+                style={styles.closeButton}>
+                <Ionicons name="close" size={21} color={theme.textSecondary} />
+              </Pressable>
+            </View>
+            <View style={styles.menuItems}>
+              {tabs
+                .find((tab) => tab.isMore)
+                ?.menuItems?.map((item) => {
+                  const selected = pathname === item.route;
+                  return (
+                    <Pressable
+                      key={item.key}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                      onPress={() => {
+                        setMoreMenuVisible(false);
+                        router.navigate(item.route as Parameters<typeof router.navigate>[0]);
+                      }}
+                      style={({ pressed }) => [
+                        styles.menuItem,
+                        {
+                          backgroundColor: selected ? theme.successSoft : theme.glassInput,
+                          borderColor: theme.glassBorder,
+                        },
+                        pressed && styles.pressed,
+                      ]}>
+                      <View style={[styles.menuItemIcon, { backgroundColor: theme.background }]}>
+                        <Ionicons name={item.iconName} size={21} color={theme.primary} />
+                      </View>
+                      <Text style={[styles.menuItemLabel, { color: theme.text }]}>
+                        {item.label}
+                      </Text>
+                      <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
+                    </Pressable>
+                  );
+                })}
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -204,5 +322,72 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.75,
     transform: [{ scale: 0.94 }],
+  },
+  modalRoot: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  modalBackdrop: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(25, 29, 20, 0.38)',
+  },
+  menuSheet: {
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderWidth: 1,
+    paddingTop: 12,
+    paddingHorizontal: 22,
+    gap: 20,
+  },
+  sheetHandle: {
+    alignSelf: 'center',
+    width: 42,
+    height: 4,
+    borderRadius: 2,
+  },
+  sheetHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sheetTitle: {
+    fontFamily: 'Poppins_600SemiBold',
+    fontSize: 18,
+  },
+  sheetSubtitle: {
+    fontFamily: 'Poppins_400Regular',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  closeButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuItems: {
+    gap: 10,
+  },
+  menuItem: {
+    minHeight: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 18,
+    paddingHorizontal: 12,
+  },
+  menuItemIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuItemLabel: {
+    flex: 1,
+    fontFamily: 'Poppins_500Medium',
+    fontSize: 14,
   },
 });

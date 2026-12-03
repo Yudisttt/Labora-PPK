@@ -68,7 +68,20 @@ export default function PraktikanNotifikasiScreen() {
               renderItem={(notification) => (
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => router.push(notification.destination === 'praktikan/izin' ? '/praktikan/izin' : '/praktikan/jadwal')}
+                  onPress={() => {
+                    if (notification.destination === 'praktikan/izin') {
+                      router.push('/praktikan/izin');
+                    } else if (
+                      notification.destination === 'praktikan/pembayaran' ||
+                      notification.destination === 'praktikan/riwayat-pembayaran'
+                    ) {
+                      router.navigate(
+                        '/praktikan/pembayaran' as Parameters<typeof router.navigate>[0],
+                      );
+                    } else {
+                      router.push('/praktikan/jadwal');
+                    }
+                  }}
                   style={({ pressed }) => [styles.card, { backgroundColor: theme.glassInput, borderColor: theme.border }, pressed && styles.pressed]}>
                   <ThemedText type="smallBold">{notification.title}</ThemedText>
                   <ThemedText type="small">{notification.body}</ThemedText>
