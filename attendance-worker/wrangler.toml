@@ -1,0 +1,7 @@
+name = "labora-attendance"
+main = "src/index.js"
+compatibility_date = "2026-12-03"
+
+[vars]
+FIREBASE_PROJECT_ID = "labora-89bf3"
+ALLOWED_ORIGINS = ""

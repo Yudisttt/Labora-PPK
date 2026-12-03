@@ -1,7 +1,7 @@
 const { initializeApp } = require('firebase-admin/app');
-const { getFirestore } = require('firebase-admin/firestore');
+const { FieldValue, getFirestore } = require('firebase-admin/firestore');
 const { getMessaging } = require('firebase-admin/messaging');
-const { onDocumentCreated, onDocumentUpdated } = require('firebase-functions/v2/firestore');
+const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require('firebase-functions/v2/firestore');
 
 initializeApp();
 
@@ -144,6 +144,63 @@ exports.notifyWhenPermissionIsDecided = onDocumentUpdated(
         ? 'Pengajuan izin praktikum kamu telah diterima.'
         : 'Pengajuan izin praktikum kamu ditolak. Buka aplikasi untuk melihat statusnya.',
       data: { type: 'permission_decided', destination: 'praktikan/izin' },
+    });
+  },
+);
+
+
+exports.reconcileLateFine = onDocumentWritten(
+  { document: 'attendance/{attendanceId}', retry: true },
+  async (event) => {
+    const after = event.data?.after;
+    if (!after?.exists) return;
+
+    const attendanceRef = after.ref;
+    const fineRef = db.collection('lateFines').doc(attendanceRef.id);
+
+    // Event delivery can be repeated or out of order. Reconcile the current record.
+    await db.runTransaction(async (transaction) => {
+      const attendance = (await transaction.get(attendanceRef)).data();
+      if (!attendance) return;
+
+      if (attendance.status === 'excused') {
+        const fine = (await transaction.get(fineRef)).data();
+        if (fine && fine.status !== 'waived') {
+          transaction.update(fineRef, {
+            status: 'waived',
+            waivedAt: FieldValue.serverTimestamp(),
+          });
+        }
+        return;
+      }
+
+      if (!attendance.checkedInAt || attendance.punctuality ||
+        (attendance.status && attendance.status !== 'present')) return;
+
+      const session = (await transaction.get(
+        db.collection('sessions').doc(attendance.sessionId),
+      )).data();
+      const startedAt = session?.startedAt ?? session?.openedAt;
+      const checkedInAt = attendance.checkedInAt;
+      if (!Number.isInteger(startedAt?.seconds) || !Number.isInteger(checkedInAt.seconds)) return;
+
+      const deadlineSeconds = startedAt.seconds + (session.gracePeriodMinutes ?? 5) * 60;
+      const late = checkedInAt.seconds > deadlineSeconds ||
+        (checkedInAt.seconds === deadlineSeconds && checkedInAt.nanoseconds > startedAt.nanoseconds);
+      if (late) {
+        const fine = await transaction.get(fineRef);
+        if (!fine.exists) {
+          transaction.create(fineRef, {
+            attendanceId: attendanceRef.id,
+            sessionId: attendance.sessionId,
+            userId: attendance.userId,
+            amount: session.fineAmount ?? 5000,
+            status: 'unpaid',
+            createdAt: FieldValue.serverTimestamp(),
+          });
+        }
+      }
+      transaction.update(attendanceRef, { punctuality: late ? 'late' : 'on-time' });
     });
   },
 );

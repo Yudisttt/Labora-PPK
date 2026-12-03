@@ -82,7 +82,10 @@ export default function AsistenIzinScreen() {
     ),
   []);
 
-  const requests = requestsState?.requests ?? EMPTY_REQUESTS;
+  const requests = useMemo(() => {
+    const sessionIds = new Set(sessions.map((session) => session.id));
+    return (requestsState?.requests ?? EMPTY_REQUESTS).filter((request) => sessionIds.has(request.sessionId));
+  }, [requestsState, sessions]);
   const filteredRequests = useMemo(
     () => filter === 'all' ? requests : requests.filter((request) => request.status === filter),
     [filter, requests],
@@ -267,7 +270,9 @@ export default function AsistenIzinScreen() {
               {pendingDecision?.decision === 'approved' ? 'Terima pengajuan izin?' : 'Tolak pengajuan izin?'}
             </ThemedText>
             <ThemedText themeColor="textSecondary">
-              Keputusan ini akan langsung tersimpan dan terlihat oleh praktikan.
+              {pendingDecision?.decision === 'approved'
+                ? 'Praktikan akan dicatat tidak hadir dengan izin dan dibebaskan dari denda sesi ini.'
+                : 'Keputusan ini akan tersimpan dan terlihat oleh praktikan.'}
             </ThemedText>
             {actionError ? <ThemedText style={{ color: theme.danger }}>{actionError}</ThemedText> : null}
             <View style={styles.actions}>

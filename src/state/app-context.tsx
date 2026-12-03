@@ -181,7 +181,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }, handleAttendanceError),
 
   user.role === 'asisten'
-    ? listenSchedules(receiveSchedules, handleError)
+    ? listenSchedules(receiveSchedules, handleError, user.id)
     : listenSchedulesForUser(user.id, receiveSchedules, handleError),
 );
 
@@ -238,9 +238,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const visibleSchedules = useMemo(
     () =>
       currentUserDataIsLoaded
-        ? schedules.filter((schedule) => schedule.status !== 'cancelled')
+        ? schedules.filter((schedule) =>
+            schedule.status !== 'cancelled' &&
+            (currentUser.role !== 'asisten' || schedule.assistantId === currentUser.id),
+          )
         : [],
-    [currentUserDataIsLoaded, schedules],
+    [currentUser, currentUserDataIsLoaded, schedules],
   );
   const visibleSessions = useMemo(() => {
     if (!currentUserDataIsLoaded) return [];
@@ -248,10 +251,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const scheduleIds = new Set(visibleSchedules.map((schedule) => schedule.id));
     return sessions.filter((session) => scheduleIds.has(session.scheduleId));
   }, [currentUserDataIsLoaded, sessions, visibleSchedules]);
-  const visibleAttendance = useMemo(
-    () => (currentUserDataIsLoaded ? attendance : []),
-    [attendance, currentUserDataIsLoaded],
-  );
+  const visibleAttendance = useMemo(() => {
+    if (!currentUserDataIsLoaded) return [];
+    if (currentUser.role === 'praktikan') return attendance;
+
+    const sessionIds = new Set(visibleSessions.map((session) => session.id));
+    return attendance.filter((record) => sessionIds.has(record.sessionId));
+  }, [attendance, currentUser, currentUserDataIsLoaded, visibleSessions]);
 
   const openSession = useCallback(async (sessionId: string) => {
     await writeOpenSession(sessionId);

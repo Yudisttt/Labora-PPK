@@ -36,7 +36,13 @@ export default function AsistenPresensiScreen() {
   const [manualBusyId, setManualBusyId] = useState<string | null>(null);
   const [manualError, setManualError] = useState<string | null>(null);
   const [manualTarget, setManualTarget] = useState<{ sessionId: string; participantId: string; participantName: string } | null>(null);
-  const openSessions = useMemo(() => sessions.filter((session) => session.status === 'open'), [sessions]);
+  const openSessions = useMemo(
+    () => sessions.filter((session) =>
+      session.status === 'open' &&
+      getScheduleForSession(session.id)?.assistantId === currentUser?.id,
+    ),
+    [currentUser?.id, getScheduleForSession, sessions],
+  );
 
   useEffect(() => listenParticipants(
     setParticipants,
@@ -159,7 +165,7 @@ export default function AsistenPresensiScreen() {
                   const record = attendance.find((item) => item.sessionId === session.id && item.userId === participant.id);
                   const busy = manualBusyId === `${session.id}_${participant.id}`;
                   const statusLabel = record?.status === 'present'
-                    ? 'Hadir'
+                    ? record.punctuality === 'late' ? 'Hadir · Terlambat' : 'Hadir'
                     : record?.status === 'absent'
                       ? 'Alpha'
                       : record?.status === 'excused'

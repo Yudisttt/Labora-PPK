@@ -2,7 +2,13 @@ import { createSession } from '@/services/sessions';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  listenClasses,
+  listenParticipants,
+  type ClassParticipant,
+  type PracticumClass,
+} from '@/services/practicum-data';
 import {
   Modal,
   Platform,
@@ -56,6 +62,7 @@ export default function AsistenJadwalScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const {
+    currentUser,
     users,
     schedules,
     attendance,
@@ -69,6 +76,27 @@ export default function AsistenJadwalScreen() {
   const [activeTab, setActiveTab] = useState<TabMode>('jadwal');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const assistantId = currentUser?.id;
+  const [classData, setClassData] = useState<{ assistantId: string; classes: PracticumClass[]; error: boolean }>();
+  const [participants, setParticipants] = useState<ClassParticipant[]>([]);
+  useEffect(() => {
+    if (!assistantId) return;
+    return listenClasses(
+      (classes) => setClassData({ assistantId, classes, error: false }),
+      () => setClassData({ assistantId, classes: [], error: true }),
+      assistantId,
+    );
+  }, [assistantId]);
+  useEffect(() => listenParticipants(
+    setParticipants,
+    () => showToast('Daftar anggota kelas gagal dimuat. Muat ulang halaman lalu coba lagi.'),
+  ), []);
+  const assignedClasses = classData?.assistantId === assistantId ? classData : undefined;
+  const assignedSchedules = useMemo(
+    () => schedules.filter((schedule) => schedule.assistantId === assistantId),
+    [assistantId, schedules],
+  );
+
 
   // Modal Detail States
   const [selectedSchedule, setSelectedSchedule] = useState<Schedule | null>(
@@ -90,20 +118,15 @@ export default function AsistenJadwalScreen() {
   const [reportModalText, setReportModalText] = useState<string | null>(null);
 
   // List of all registered practitioners
-  const praktikanUsers = useMemo(
-    () => users.filter((u) => u.role === 'praktikan'),
-    [users],
-  );
-
   // Quick Stats
-  const openSessionsCount = schedules.filter(
+  const openSessionsCount = assignedSchedules.filter(
     (schedule) => getSessionsForSchedule(schedule.id)[0]?.status === 'open',
   ).length;
-  const closedSessionsCount = schedules.filter(
+  const closedSessionsCount = assignedSchedules.filter(
     (schedule) => getSessionsForSchedule(schedule.id)[0]?.status === 'closed',
   ).length;
   const scheduledSessionsCount =
-    schedules.length - openSessionsCount - closedSessionsCount;
+    assignedSchedules.length - openSessionsCount - closedSessionsCount;
   function showToast(message: string) {
     setFeedbackToast(message);
     setTimeout(() => {
@@ -132,7 +155,7 @@ export default function AsistenJadwalScreen() {
 
   // Filter schedules based on status, assistant, and search query
   const filteredSchedules = useMemo(() => {
-    return schedules.filter((schedule) => {
+    return assignedSchedules.filter((schedule) => {
       const session = getSessionsForSchedule(schedule.id)[0];
 
       if (
@@ -157,8 +180,8 @@ export default function AsistenJadwalScreen() {
       return true;
     });
   }, [
+    assignedSchedules,
     getSessionsForSchedule,
-    schedules,
     searchQuery,
     statusFilter,
   ]);
@@ -240,8 +263,13 @@ export default function AsistenJadwalScreen() {
   }, [attendance]);
 
   // Build attendance data for a given session
-  function getSessionAttendanceData(session: Session) {
+  function getSessionAttendanceData(session: Session, schedule: Schedule) {
     const sessionRecords = attendanceBySessionId.get(session.id) ?? [];
+    const classParticipantIds = new Set(
+      participants
+        .filter((participant) => participant.classId === schedule.classId)
+        .map((participant) => participant.userId),
+    );
 
     const recordByUserId = new Map<string, AttendanceRecord>();
 
@@ -253,21 +281,23 @@ export default function AsistenJadwalScreen() {
     const excusedUsers: { user: User; excusedAt: string | null }[] = [];
     const absentUsers: User[] = [];
 
-    praktikanUsers.forEach((praktikan) => {
-      const record = recordByUserId.get(praktikan.id);
-      if (record?.status === 'present' && record.checkedInAt) {
-        attendedUsers.push({
-          user: praktikan,
-          checkedInAt: record.checkedInAt,
-        });
-      } else if (record?.status === 'excused') {
-        excusedUsers.push({ user: praktikan, excusedAt: record.excusedAt });
-      } else {
-        absentUsers.push(praktikan);
-      }
-    });
+    users
+      .filter((user) => user.role === 'praktikan' && classParticipantIds.has(user.id))
+      .forEach((praktikan) => {
+        const record = recordByUserId.get(praktikan.id);
+        if (record?.status === 'present' && record.checkedInAt) {
+          attendedUsers.push({
+            user: praktikan,
+            checkedInAt: record.checkedInAt,
+          });
+        } else if (record?.status === 'excused') {
+          excusedUsers.push({ user: praktikan, excusedAt: record.excusedAt });
+        } else {
+          absentUsers.push(praktikan);
+        }
+      });
 
-    const totalStudents = praktikanUsers.length;
+    const totalStudents = classParticipantIds.size;
     const attendedCount = attendedUsers.length;
     const excusedCount = excusedUsers.length;
     const coveragePercent =
@@ -300,7 +330,7 @@ export default function AsistenJadwalScreen() {
       attendedCount,
       totalStudents,
       percentage,
-    } = getSessionAttendanceData(session);
+    } = getSessionAttendanceData(session, schedule);
 
     const assistant = getUser(schedule.assistantId);
     const sessionStatusLabel =
@@ -403,7 +433,6 @@ export default function AsistenJadwalScreen() {
   }[] = [
     { label: 'Perizinan', icon: 'document-text-outline', onPress: () => router.push('/asisten/izin') },
     { label: 'Jadwal', icon: 'calendar-outline', onPress: () => router.push('/asisten/kelola-jadwal') },
-    { label: 'Kelola Data', icon: 'albums-outline', onPress: () => router.push('/asisten/kelola-data') },
     { label: 'Peta', icon: 'map-outline', onPress: () => router.push('/asisten/peta') },
     { label: 'Presensi', icon: 'finger-print-outline', onPress: () => router.push('/asisten/presensi') },
     {
@@ -433,7 +462,7 @@ export default function AsistenJadwalScreen() {
     praktikum.toLowerCase().includes(rekapQueryKey) ||
     ruang.toLowerCase().includes(rekapQueryKey);
 
-  const visibleRekapRows = schedules
+  const visibleRekapRows = assignedSchedules
     .filter((schedule) =>
       rekapSelectedScheduleId === 'all'
         ? true
@@ -446,7 +475,7 @@ export default function AsistenJadwalScreen() {
       const session = getSessionsForSchedule(schedule.id)[0];
       if (!session) return [];
 
-      const data = getSessionAttendanceData(session);
+      const data = getSessionAttendanceData(session, schedule);
 
       return [
         {
@@ -552,6 +581,16 @@ export default function AsistenJadwalScreen() {
           {/* ============================================================== */}
           {activeTab === 'jadwal' && (
             <View style={styles.tabContent}>
+              <View>
+                <ThemedText type="subtitle">Kelas Saya</ThemedText>
+                {assignedClasses?.error ? (
+                  <ThemedText type="small">Gagal memuat daftar kelas.</ThemedText>
+                ) : assignedClasses ? (
+                  assignedClasses.classes.length ? assignedClasses.classes.map((item) => (
+                    <ThemedText key={item.id} type="small">{item.course} · {item.name}</ThemedText>
+                  )) : <ThemedText type="small">Belum ada kelas yang ditugaskan.</ThemedText>
+                ) : <ThemedText type="small">Memuat daftar kelas…</ThemedText>}
+              </View>
               {/* Search & Filter Controls */}
               <View style={styles.filterSection}>
                 {/* Search Bar */}
@@ -710,12 +749,12 @@ export default function AsistenJadwalScreen() {
                     const assistant = getUser(schedule.assistantId);
 
                     const attendanceData = session
-                      ? getSessionAttendanceData(session)
+                      ? getSessionAttendanceData(session, schedule)
                       : {
                           attendedCount: 0,
                           excusedCount: 0,
                           coveragePercent: 0,
-                          totalStudents: praktikanUsers.length,
+                          totalStudents: participants.filter((participant) => participant.classId === schedule.classId).length,
                           percentage: 0,
                         };
 
@@ -1226,7 +1265,7 @@ export default function AsistenJadwalScreen() {
                     </ThemedText>
                   </Pressable>
 
-                  {schedules.map((schedule) => (
+                  {assignedSchedules.map((schedule) => (
                     <Pressable
                       key={schedule.id}
                       onPress={() => setRekapSelectedScheduleId(schedule.id)}

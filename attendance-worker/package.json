@@ -1,0 +1,19 @@
+{
+  "name": "labora-attendance-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "jose": "^6.0.11"
+  },
+  "overrides": {
+    "ws": "^8.22.3"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

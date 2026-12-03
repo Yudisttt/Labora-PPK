@@ -43,7 +43,12 @@ export default function AsistenLayout() {
 
   return (
     <View style={styles.container}>
-      <Stack screenOptions={{ headerShown: false }} />
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="jadwal" />
+        <Stack.Protected guard={false}>
+          <Stack.Screen name="kelola-data" />
+        </Stack.Protected>
+      </Stack>
       <FloatingNavBar tabs={asistenTabs} />
     </View>
   );
