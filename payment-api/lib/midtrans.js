@@ -28,12 +28,12 @@ export function verifyNotificationSignature(notification, signatureSecretKey) {
   return supplied.length === expected.length && timingSafeEqual(supplied, expected);
 }
 
-export async function fetchSandboxStatus(orderId, serverKey) {
+export async function fetchSandboxStatus(orderId, statusServerKey) {
   const response = await fetch(
     `${SANDBOX_STATUS_URL}/${encodeURIComponent(orderId)}/status`,
     {
       headers: {
-        Authorization: `Basic ${Buffer.from(`${serverKey}:`).toString('base64')}`,
+        Authorization: `Basic ${Buffer.from(`${statusServerKey}:`).toString('base64')}`,
         Accept: 'application/json',
       },
       signal: AbortSignal.timeout(8000),

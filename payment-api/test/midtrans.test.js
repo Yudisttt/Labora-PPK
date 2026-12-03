@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 
 import {
+  fetchSandboxStatus,
   mapMidtransStatus,
   verifyNotificationSignature,
 } from '../lib/midtrans.js';
@@ -35,6 +36,36 @@ test('rejects malformed notification signatures', () => {
     }, 'sandbox-signature-secret-key'),
     false,
   );
+});
+
+test('fetches Sandbox status with the read-only Server Key', async () => {
+  const originalFetch = globalThis.fetch;
+  const statusServerKey = 'sandbox-status-read-key';
+  let requestUrl;
+  let authorization;
+  globalThis.fetch = async (url, options) => {
+    requestUrl = url;
+    authorization = options.headers.Authorization;
+    return {
+      ok: true,
+      json: async () => ({ order_id: 'labora-test-order' }),
+    };
+  };
+
+  try {
+    const status = await fetchSandboxStatus('labora-test-order', statusServerKey);
+    assert.equal(
+      requestUrl,
+      'https://api.sandbox.midtrans.com/v2/labora-test-order/status',
+    );
+    assert.equal(
+      authorization,
+      `Basic ${Buffer.from(`${statusServerKey}:`).toString('base64')}`,
+    );
+    assert.equal(status.order_id, 'labora-test-order');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test('maps Midtrans states to sandbox payment states', () => {

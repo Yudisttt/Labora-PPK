@@ -26,7 +26,12 @@ put the manual test token in the mobile app.
 
 Configure these Vercel Environment Variables before testing:
 
-- `MIDTRANS_SERVER_KEY`: a newly rotated **Sandbox** Server Key.
+- `MIDTRANS_SERVER_KEY`: a **Sandbox** Server Key with **Snap Checkout: Write**
+  permission, used to create test checkouts.
+- `MIDTRANS_STATUS_SERVER_KEY`: a separate **Sandbox** Server Key with
+  **Snap Checkout: Read** permission, used to verify transaction status. Midtrans
+  grants one permission level per product per key, so checkout and status use
+  separate least-privilege keys.
 - `MIDTRANS_SIGNATURE_SECRET_KEY`: the **Sandbox Signature Secret Key** from
   Midtrans Access Keys. This is separate from a newly generated Server Key and
   is used only to verify notification signatures.

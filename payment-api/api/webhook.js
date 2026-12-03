@@ -26,10 +26,12 @@ export default async function handler(request, response) {
   }
 
   const serverKey = process.env.MIDTRANS_SERVER_KEY?.trim();
+  const statusServerKey = process.env.MIDTRANS_STATUS_SERVER_KEY?.trim();
   const signatureSecretKey = process.env.MIDTRANS_SIGNATURE_SECRET_KEY?.trim();
-  if (!serverKey || !signatureSecretKey) {
+  if (!serverKey || !statusServerKey || !signatureSecretKey) {
     console.error('[payment-webhook] Configuration missing', {
       serverKeyConfigured: Boolean(serverKey),
+      statusServerKeyConfigured: Boolean(statusServerKey),
       signatureSecretKeyConfigured: Boolean(signatureSecretKey),
     });
     return sendJson(response, 503, {
@@ -106,7 +108,7 @@ export default async function handler(request, response) {
 
   let verifiedStatus;
   try {
-    verifiedStatus = await fetchSandboxStatus(orderId, serverKey);
+    verifiedStatus = await fetchSandboxStatus(orderId, statusServerKey);
   } catch (error) {
     console.error('[payment-webhook] Could not verify Midtrans status', {
       message: error instanceof Error ? error.message : 'unknown',
