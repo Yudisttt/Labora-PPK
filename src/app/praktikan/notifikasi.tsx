@@ -45,6 +45,14 @@ export default function PraktikanNotifikasiScreen() {
             title="Pemberitahuan"
             subtitle="Kabar sesi, perubahan jadwal, dan keputusan pengajuan izin."
             showGreeting={false}
+            stats={[]}
+            backAction={{
+              label: 'Kembali',
+              onPress: () =>
+                router.canGoBack()
+                  ? router.back()
+                  : router.replace('/praktikan/jadwal'),
+            }}
           />
           {loading ? (
             <ActivityIndicator style={styles.state} color={theme.primary} />

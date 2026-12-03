@@ -158,6 +158,8 @@ export default function AjukanIzinScreen() {
               variant="page"
               title="Ajukan Izin Baru"
               subtitle="Pilih sesi praktikum dan jelaskan alasan ketidakhadiranmu."
+              style={{ gap: Spacing.three }}
+              showGreetingText={false}
               stats={[]}
               backAction={{ label: 'Kembali', onPress: () => router.replace('/praktikan/izin') }}
             />
@@ -309,7 +311,8 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
     paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
+    paddingTop: Spacing.four,
+    paddingBottom: Spacing.four,
     gap: Spacing.four,
   },
   formCard: { padding: Spacing.three, gap: Spacing.two, borderRadius: 18, borderWidth: 1.5 },

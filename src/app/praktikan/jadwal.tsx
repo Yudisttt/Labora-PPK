@@ -517,7 +517,17 @@ export default function PraktikanJadwalScreen() {
                   paddingBottom: insets.bottom + Spacing.three,
                 },
               ]}>
-              <View style={styles.sheetHandle} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Tutup detail lab terdaftar"
+                hitSlop={12}
+                onPress={() => setEnrolledLabsVisible(false)}
+                style={({ pressed }) => [
+                  styles.enrolledHandleButton,
+                  pressed && styles.pressed,
+                ]}>
+                <View style={[styles.sheetHandle, { marginBottom: 0 }]} />
+              </Pressable>
               <View style={styles.detailHeader}>
                 <View style={styles.historyTitleBlock}>
                   <ThemedText type="title">Lab Terdaftar</ThemedText>
@@ -539,13 +549,6 @@ export default function PraktikanJadwalScreen() {
                   </View>
                 ))}
               </ScrollView>
-              <Pressable
-                onPress={() => setEnrolledLabsVisible(false)}
-                style={[styles.closeButton, { backgroundColor: theme.primary }]}>
-                <ThemedText type="smallBold" style={{ color: theme.primaryText }}>
-                  Tutup
-                </ThemedText>
-              </Pressable>
             </ThemedView>
           </View>
         </Modal>
@@ -637,6 +640,12 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 30,
     borderWidth: 1,
     gap: Spacing.two,
+  },
+  enrolledHandleButton: {
+    width: '100%',
+    minHeight: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   enrolledLabScroll: { flex: 1 },
   enrolledLabList: { gap: Spacing.two, paddingBottom: Spacing.one },

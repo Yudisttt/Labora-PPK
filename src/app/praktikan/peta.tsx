@@ -9,7 +9,6 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { BackButton } from '@/components/back-button';
 import { PageHeaderCard } from '@/components/dashboard-ui';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -88,11 +87,14 @@ export default function PraktikanPetaScreen() {
     <ThemedView style={styles.screen}>
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         <View style={styles.headerBar}>
-          <BackButton onPress={() => router.canGoBack() ? router.back() : router.replace('/praktikan/jadwal')} />
-
           <PageHeaderCard
             title="Peta Laboratorium"
             subtitle="Cek lokasi lab & jadwal praktikum"
+            leadingAction={{
+              label: 'Kembali',
+              onPress: () =>
+                router.canGoBack() ? router.back() : router.replace('/praktikan/jadwal'),
+            }}
           />
         </View>
 
@@ -245,8 +247,8 @@ const styles = StyleSheet.create({
   },
   headerBar: {
     paddingHorizontal: 16,
-    paddingVertical: 10,
-    gap: 8,
+    paddingTop: 8,
+    paddingBottom: 8,
     backgroundColor: 'rgba(253, 251, 247, 0.92)',
     borderBottomWidth: 1,
     borderColor: 'rgba(136, 144, 99, 0.25)',
@@ -304,17 +306,17 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(136, 144, 99, 0.3)',
   },
   labDetailCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#EEF2E6',
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: 'rgba(136, 144, 99, 0.25)',
+    borderColor: 'rgba(136, 144, 99, 0.38)',
     padding: 14,
     gap: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 2,
+    shadowColor: '#354024',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 10,
+    elevation: 4,
   },
   labDetailHeader: {
     flexDirection: 'row',

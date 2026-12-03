@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 
+import { BackButton } from '@/components/back-button';
 import { RoleSwitcher } from '@/components/role-switcher';
 import { ThemedText } from '@/components/themed-text';
 import { Fonts, Spacing } from '@/constants/theme';
@@ -39,14 +40,26 @@ export function PageHeaderCard({
   title,
   subtitle,
   compact = false,
+  leadingAction,
   style,
 }: {
   title: string;
   subtitle: string;
   compact?: boolean;
+  leadingAction?: { label: string; onPress: () => void };
   style?: ViewStyle;
 }) {
   const theme = useTheme();
+  const titleContent = (
+    <>
+      <ThemedText style={[dashboardStyles.title, { color: theme.primaryText }]}>
+        {title}
+      </ThemedText>
+      <ThemedText style={[dashboardStyles.subtitle, { color: theme.primaryText }]}>
+        {subtitle}
+      </ThemedText>
+    </>
+  );
 
   return (
     <View
@@ -65,12 +78,15 @@ export function PageHeaderCard({
         compact && dashboardStyles.compactPageTitleCard,
         style,
       ]}>
-      <ThemedText style={[dashboardStyles.title, { color: theme.primaryText }]}>
-        {title}
-      </ThemedText>
-      <ThemedText style={[dashboardStyles.subtitle, { color: theme.primaryText }]}>
-        {subtitle}
-      </ThemedText>
+      {leadingAction ? (
+        <View style={dashboardStyles.titleCardActionRow}>
+          <BackButton
+            accessibilityLabel={leadingAction.label}
+            onPress={leadingAction.onPress}
+          />
+          <View style={dashboardStyles.titleCardActionContent}>{titleContent}</View>
+        </View>
+      ) : titleContent}
     </View>
   );
 }
@@ -83,7 +99,8 @@ export function DashboardCapsule({
   actions = [],
   stats,
   tone = 'default',
-  showGreeting = true,
+  showGreeting,
+  showGreetingText = true,
   backAction,
   variant = 'home',
   style,
@@ -98,6 +115,7 @@ export function DashboardCapsule({
   stats?: DashboardStat[];
   tone?: 'default' | 'light' | 'pastel';
   showGreeting?: boolean;
+  showGreetingText?: boolean;
   backAction?: { label: string; onPress: () => void };
   variant?: 'home' | 'page';
   style?: ViewStyle;
@@ -106,6 +124,7 @@ export function DashboardCapsule({
 }) {
   const theme = useTheme();
   const isPageHeader = variant === 'page';
+  const shouldShowGreeting = showGreeting ?? !isPageHeader;
   const isPastel = tone === 'pastel';
   const sweepBase = isPastel ? '#FAF7F2' : tone === 'light' ? '#64714C' : '#40502C';
   const sweepHighlight = isPastel ? '#FFFFFF' : tone === 'light' ? '#ADB598' : '#919B6E';
@@ -166,10 +185,10 @@ export function DashboardCapsule({
           backgroundColor: 'transparent',
           borderColor: 'transparent',
         },
-        !isPageHeader && !showGreeting && { paddingTop: Spacing.four + Spacing.one },
+        !isPageHeader && !shouldShowGreeting && { paddingTop: Spacing.four + Spacing.one },
         style,
       ]}>
-      {showGreeting ? <RoleSwitcher /> : null}
+      {shouldShowGreeting ? <RoleSwitcher showGreetingText={showGreetingText} /> : null}
       {backAction ? (
         <Pressable
           accessibilityRole="button"
@@ -500,6 +519,16 @@ const dashboardStyles = StyleSheet.create({
   },
   titleCardInset: {
     paddingHorizontal: Spacing.four,
+  },
+  titleCardActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  titleCardActionContent: {
+    flex: 1,
+    minWidth: 0,
+    gap: 6,
   },
   compactPageTitleCard: {
     minHeight: 76,

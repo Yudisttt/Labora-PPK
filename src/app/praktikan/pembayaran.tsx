@@ -1,8 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BackButton } from '@/components/back-button';
 import { PageHeaderCard } from '@/components/dashboard-ui';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -334,6 +336,11 @@ export default function PraktikanPembayaranScreen() {
             styles.content,
             { paddingBottom: insets.bottom + 112 },
           ]}>
+            <BackButton
+              onPress={() =>
+                router.canGoBack() ? router.back() : router.replace('/praktikan/jadwal')
+              }
+            />
           <PageHeaderCard
             title="Pembayaran"
             subtitle="Tagihan denda dan riwayat transaksi praktikum."

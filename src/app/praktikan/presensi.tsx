@@ -405,7 +405,17 @@ export default function PresensiScreen() {
             </View>
             {openSchedules.length === 0 ? (
               <View style={styles.sessionCardShadow}>
-                <BlurView intensity={62} tint="light" style={[styles.sessionCard, styles.noOpenSession, { borderColor: theme.glassBorderHighlight }]}>
+                <BlurView
+                  intensity={42}
+                  tint="light"
+                  style={[
+                    styles.sessionCard,
+                    styles.noOpenSession,
+                    {
+                      backgroundColor: 'rgba(245, 235, 215, 0.84)',
+                      borderColor: 'rgba(213, 200, 171, 0.68)',
+                    },
+                  ]}>
                   <ThemedText type="smallBold">Belum ada sesi yang dibuka</ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">Sesi akan muncul di sini setelah asisten membukanya.</ThemedText>
                 </BlurView>
