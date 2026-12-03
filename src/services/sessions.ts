@@ -9,26 +9,26 @@ import {
   serverTimestamp,
   setDoc,
   getDoc,
-  updateDoc,
   where,
   type DocumentData,
   type QuerySnapshot,
   type Unsubscribe,
 } from 'firebase/firestore';
 
-import { getFirebaseDb } from '@/services/firebase';
+import { getFirebaseAuth, getFirebaseDb } from '@/services/firebase';
 import { fetchLaboratories, resolveLaboratoryForRoom } from '@/services/laboratories';
 import { getPracticumWindowState } from '@/utils/practicum-window';
 
 import type {
   AttendanceRecord,
   CheckInLocation,
+  CheckInFailureReason,
   CheckInResult,
   LaboratoryLocation,
+  LateFine,
   Session,
   SessionStatus,
 } from '@/types';
-import { calculateDistanceMeters } from '@/utils/geo';
 
 type SessionDocument = {
   scheduleId?: unknown;
@@ -62,6 +62,7 @@ type AttendanceDocument = {
   manualReason?: unknown;
   manualBy?: unknown;
   manualAt?: unknown;
+  punctuality?: unknown;
 };
 
 function toIsoString(value: unknown): string | null {
@@ -125,6 +126,7 @@ function toAttendance(
     manualReason: data.manualReason === 'izin' || data.manualReason === 'sakit' ? data.manualReason : null,
     manualBy: typeof data.manualBy === 'string' ? data.manualBy : null,
     manualAt,
+    punctuality: data.punctuality === 'late' || data.punctuality === 'on-time' ? data.punctuality : null,
   };
 }
 
@@ -242,7 +244,25 @@ export async function openSession(sessionId: string): Promise<void> {
       throw new Error('Jadwal sesi tidak valid sehingga sesi tidak dapat dibuka.');
     }
 
+    const session = sessionSnapshot.data();
+    const policy = session.startedAt
+      ? null
+      : await transaction.get(doc(db, 'settings', 'attendancePolicy'));
+    const gracePeriodMinutes = policy?.data()?.gracePeriodMinutes ?? 5;
+    const fineAmount = policy?.data()?.fineAmount ?? 5000;
+    if (!session.startedAt && (
+      !Number.isSafeInteger(gracePeriodMinutes) || gracePeriodMinutes < 0 ||
+      !Number.isSafeInteger(fineAmount) || fineAmount <= 0
+    )) {
+      throw new Error('Kebijakan toleransi atau nominal denda tidak valid.');
+    }
+
     transaction.update(sessionRef, {
+      ...(!session.startedAt ? {
+        startedAt: session.openedAt instanceof Timestamp ? session.openedAt : serverTimestamp(),
+        gracePeriodMinutes,
+        fineAmount,
+      } : {}),
       status: 'open',
       openedAt: serverTimestamp(),
       closedAt: null,
@@ -252,9 +272,14 @@ export async function openSession(sessionId: string): Promise<void> {
 
 
 export async function closeSession(sessionId: string): Promise<void> {
-  await updateDoc(doc(getFirebaseDb(), 'sessions', sessionId), {
-    status: 'closed',
-    closedAt: serverTimestamp(),
+  const db = getFirebaseDb();
+  const sessionRef = doc(db, 'sessions', sessionId);
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(sessionRef);
+    if (snapshot.data()?.status !== 'open') {
+      throw new Error('Hanya sesi yang sedang berlangsung dapat ditutup.');
+    }
+    transaction.update(sessionRef, { status: 'closed', closedAt: serverTimestamp() });
   });
 }
 
@@ -272,59 +297,44 @@ export async function markAttendanceManually(
     throw new Error('Pilih alasan izin atau sakit untuk status tersebut.');
   }
 
-  const db = getFirebaseDb();
-  const sessionRef = doc(db, 'sessions', sessionId);
-  const attendanceRef = doc(db, 'attendance', `${sessionId}_${userId}`);
+  const endpoint = process.env.EXPO_PUBLIC_ATTENDANCE_API_URL?.trim().replace(/\/+$/, '');
+  if (!endpoint) throw new Error('Backend presensi belum dikonfigurasi.');
+  const user = getFirebaseAuth().currentUser;
+  if (!user || user.uid !== assistantId) {
+    throw new Error('Sesi login Asprak tidak valid. Masuk kembali lalu coba lagi.');
+  }
 
-  await runTransaction(db, async (transaction) => {
-    const sessionSnapshot = await transaction.get(sessionRef);
-    if (!sessionSnapshot.exists() || sessionSnapshot.data().status !== 'open') {
-      throw new Error('Presensi manual hanya tersedia saat sesi dibuka.');
-    }
-
-    const scheduleId = sessionSnapshot.data().scheduleId;
-    if (typeof scheduleId !== 'string' || !scheduleId) {
-      throw new Error('Jadwal untuk sesi ini tidak ditemukan.');
-    }
-
-    const scheduleRef = doc(db, 'schedules', scheduleId);
-    const scheduleSnapshot = await transaction.get(scheduleRef);
-    if (!scheduleSnapshot.exists() || scheduleSnapshot.data().assistantId !== assistantId) {
-      throw new Error('Kamu tidak memiliki akses ke sesi ini.');
-    }
-
-    const classId = scheduleSnapshot.data().classId;
-    if (typeof classId !== 'string' || !classId) {
-      throw new Error('Kelas untuk sesi ini tidak ditemukan.');
-    }
-
-    const participantRef = doc(db, 'participants', `${classId}_${userId}`);
-    const [participantSnapshot, attendanceSnapshot] = await Promise.all([
-      transaction.get(participantRef),
-      transaction.get(attendanceRef),
-    ]);
-    if (!participantSnapshot.exists()) {
-      throw new Error('Praktikan tidak terdaftar pada kelas sesi ini.');
-    }
-    if (attendanceSnapshot.exists()) {
-      throw new Error(
-        attendanceSnapshot.data().status === 'excused'
-          ? 'Praktikan sudah tercatat izin.'
-          : 'Presensi praktikan sudah tercatat.',
-      );
-    }
-
-    const attendanceData = {
+  const token = await user.getIdToken();
+  const response = await fetch(`${endpoint}/v1/manual-attendance`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
       sessionId,
       userId,
       status,
-      checkedInAt: status === 'present' ? serverTimestamp() : null,
-      manualBy: assistantId,
-      ...(status === 'absent' ? { manualAt: serverTimestamp() } : {}),
-      ...(status === 'excused' ? { excusedAt: serverTimestamp(), manualReason } : {}),
-    };
-    transaction.set(attendanceRef, attendanceData);
+      ...(manualReason ? { manualReason } : {}),
+    }),
   });
+  let payload: { error?: unknown };
+  try {
+    payload = await response.json() as { error?: unknown };
+  } catch {
+    throw new Error('Backend presensi mengirim respons yang tidak valid.');
+  }
+  if (!response.ok) {
+    const messages: Record<string, string> = {
+      unauthorized: 'Kamu tidak memiliki akses ke sesi atau praktikan tersebut.',
+      'invalid-role': 'Hanya Asprak yang dapat mengelola presensi manual.',
+      'not-open': 'Presensi manual hanya tersedia saat sesi dibuka.',
+      'already-checked-in': 'Presensi praktikan sudah tercatat.',
+      'unknown-session': 'Sesi, jadwal, atau peserta tidak ditemukan.',
+    };
+    const reason = typeof payload.error === 'string' ? payload.error : '';
+    throw new Error(messages[reason] ?? 'Presensi manual gagal diproses backend.');
+  }
 }
 
 export async function getOrCreateSessionQrCode(sessionId: string): Promise<string> {
@@ -387,135 +397,70 @@ export async function checkInWithLocation(
     return { ok: false, reason: 'location-inaccurate' };
   }
 
-  const db = getFirebaseDb();
-  const sessionRef = doc(db, 'sessions', sessionId);
-  const attendanceRef = doc(db, 'attendance', `${sessionId}_${userId}`);
-  const checkedInAt = new Date().toISOString();
-  const laboratories = await fetchLaboratories();
+  const endpoint = process.env.EXPO_PUBLIC_ATTENDANCE_API_URL?.trim().replace(/\/+$/, '');
+  if (!endpoint) {
+    throw new Error('Backend presensi belum dikonfigurasi.');
+  }
+  const user = getFirebaseAuth().currentUser;
+  if (!user || user.uid !== userId) {
+    return { ok: false, reason: 'unauthorized' };
+  }
 
-  const outcome = await runTransaction(
-    db,
-    async (transaction): Promise<CheckInResult> => {
-      const sessionSnapshot = await transaction.get(sessionRef);
-
-      if (!sessionSnapshot.exists()) {
-        return { ok: false, reason: 'unknown-session' };
-      }
-
-      if (toSessionStatus(sessionSnapshot.data().status) !== 'open') {
-        return { ok: false, reason: 'not-open' };
-      }
-
-      const sessionScheduleId = sessionSnapshot.data().scheduleId;
-      const scheduleSnapshot =
-        typeof sessionScheduleId === 'string' && sessionScheduleId
-          ? await transaction.get(doc(db, 'schedules', sessionScheduleId))
-          : null;
-
-      if (!scheduleSnapshot || !scheduleSnapshot.exists()) {
-        return { ok: false, reason: 'unknown-session' };
-      }
-
-      const scheduleData = scheduleSnapshot.data();
-
-      const laboratory = typeof scheduleData.ruang === 'string'
-        ? resolveLaboratoryForRoom(laboratories, scheduleData.ruang)
-        : null;
-
-      if (!laboratory) {
-        return { ok: false, reason: 'laboratory-unconfigured' };
-      }
-
-      const laboratoryLatitude = laboratory.latitude;
-      const laboratoryLongitude = laboratory.longitude;
-      const laboratoryRadius = laboratory.radius;
-      if (laboratoryRadius <= 0) {
-        return { ok: false, reason: 'laboratory-unconfigured' };
-      }
-
-      if (location.accuracy > laboratoryRadius) {
-        return { ok: false, reason: 'location-inaccurate' };
-      }
-
-      const distance = calculateDistanceMeters(location, {
-        latitude: laboratoryLatitude,
-        longitude: laboratoryLongitude,
-      });
-      if (distance > laboratoryRadius) {
-        return { ok: false, reason: 'outside-radius' };
-      }
-
-      if (attendanceCode) {
-        const codeRef = doc(db, 'sessions', sessionId, 'attendanceCodes', attendanceCode);
-        const codeSnapshot = await transaction.get(codeRef);
-        const sessionOpenedAt = sessionSnapshot.data().openedAt;
-        const codeOpenedAt = codeSnapshot.exists() ? codeSnapshot.data().openedAt : null;
-        const sameOpenSession = sessionOpenedAt instanceof Timestamp &&
-          codeOpenedAt instanceof Timestamp &&
-          sessionOpenedAt.isEqual(codeOpenedAt);
-        if (
-          !codeSnapshot.exists() ||
-          codeSnapshot.data().sessionId !== sessionId ||
-          !sameOpenSession
-        ) {
-          return { ok: false, reason: 'invalid-qr' };
-        }
-      }
-
-      if (
-        typeof scheduleData.date !== 'string' ||
-        typeof scheduleData.startTime !== 'string' ||
-        typeof scheduleData.endTime !== 'string'
-      ) {
-        return { ok: false, reason: 'unknown-session' };
-      }
-
-      const window = getPracticumWindowState({
-        date: scheduleData.date,
-        startTime: scheduleData.startTime,
-        endTime: scheduleData.endTime,
-      });
-
-      if (window.phase !== 'open') {
-        return { ok: false, reason: 'outside-window' };
-      }
-
-      const attendanceSnapshot = await transaction.get(attendanceRef);
-
-      if (attendanceSnapshot.exists()) {
-        if (attendanceSnapshot.data().status === 'excused') {
-          return { ok: false, reason: 'excused' };
-        }
-        return { ok: false, reason: 'already-checked-in' };
-      }
-
-      transaction.set(attendanceRef, {
-        sessionId,
-        userId,
-        status: 'present',
-        checkedInAt: serverTimestamp(),
-        latitude: location.latitude,
-        longitude: location.longitude,
-        accuracy: location.accuracy,
-        ...(attendanceCode ? { attendanceCode } : {}),
-      });
-
-      return {
-        ok: true,
-        record: {
-          id: attendanceRef.id,
-          sessionId,
-          userId,
-          status: 'present',
-          checkedInAt,
-          excusedAt: null,
-          permissionRequestId: null,
-        },
-      };
+  const token = await user.getIdToken();
+  const response = await fetch(`${endpoint}/v1/check-in`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json',
     },
-  );
+    body: JSON.stringify({
+      sessionId,
+      location,
+      ...(attendanceCode ? { attendanceCode } : {}),
+    }),
+  });
 
-  return outcome;
+  let payload: {
+    error?: unknown;
+    record?: AttendanceRecord;
+  };
+  try {
+    payload = await response.json() as typeof payload;
+  } catch {
+    throw new Error('Backend presensi mengirim respons yang tidak valid.');
+  }
+
+  if (!response.ok) {
+    const reasons: CheckInFailureReason[] = [
+      'unknown-session',
+      'not-open',
+      'outside-window',
+      'excused',
+      'already-checked-in',
+      'unauthorized',
+      'invalid-role',
+      'invalid-qr',
+      'outside-radius',
+      'location-unavailable',
+      'location-inaccurate',
+      'laboratory-unconfigured',
+    ];
+    if (typeof payload.error === 'string' && reasons.includes(payload.error as CheckInFailureReason)) {
+      return { ok: false, reason: payload.error as CheckInFailureReason };
+    }
+    throw new Error('Backend presensi tidak dapat memproses permintaan.');
+  }
+
+  const record = payload.record;
+  if (
+    !record ||
+    record.sessionId !== sessionId ||
+    record.userId !== userId ||
+    typeof record.checkedInAt !== 'string'
+  ) {
+    throw new Error('Backend presensi mengirim data presensi yang tidak valid.');
+  }
+  return { ok: true, record };
 }
 
 export function subscribeToAllAttendance(
@@ -526,5 +471,30 @@ export function subscribeToAllAttendance(
     collection(getFirebaseDb(), 'attendance'),
     (snapshot) => onData(collectAttendance(snapshot)),
     (error) => onError(error),
+  );
+}
+
+
+export function subscribeToLateFinesForUser(
+  userId: string,
+  onData: (fines: LateFine[]) => void,
+  onError: (error: Error) => void,
+): Unsubscribe {
+  return onSnapshot(
+    query(collection(getFirebaseDb(), 'lateFines'), where('userId', '==', userId)),
+    (snapshot) => onData(snapshot.docs.flatMap((item) => {
+      const { amount, status, paymentStatus } = item.data();
+      if (typeof amount !== 'number' || !['unpaid', 'paid', 'waived'].includes(status)) return [];
+      return [{
+        attendanceId: item.id,
+        amount,
+        status,
+        paymentStatus:
+          paymentStatus === 'pending' || paymentStatus === 'success' || paymentStatus === 'failed'
+            ? paymentStatus
+            : null,
+      }];
+    })),
+    onError,
   );
 }

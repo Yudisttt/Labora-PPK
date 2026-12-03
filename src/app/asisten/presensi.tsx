@@ -29,14 +29,20 @@ const MANUAL_OPTIONS: { label: string; status: ManualStatus; reason?: 'izin' | '
 export default function AsistenPresensiScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { currentUser, users, sessions, attendance, getScheduleForSession } = useApp();
+  const { currentUser, users, sessions, attendance, myLabGroups, labMembers, getScheduleForSession } = useApp();
   const [qrCodes, setQrCodes] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [participants, setParticipants] = useState<ClassParticipant[]>([]);
   const [manualBusyId, setManualBusyId] = useState<string | null>(null);
   const [manualError, setManualError] = useState<string | null>(null);
   const [manualTarget, setManualTarget] = useState<{ sessionId: string; participantId: string; participantName: string } | null>(null);
-  const openSessions = useMemo(() => sessions.filter((session) => session.status === 'open'), [sessions]);
+  const openSessions = useMemo(
+    () => sessions.filter((session) =>
+      session.status === 'open' &&
+      getScheduleForSession(session.id)?.assistantId === currentUser?.id,
+    ),
+    [currentUser?.id, getScheduleForSession, sessions],
+  );
 
   useEffect(() => listenParticipants(
     setParticipants,
@@ -131,12 +137,33 @@ export default function AsistenPresensiScreen() {
             keyExtractor={(session) => `manual-${session.id}`}
             renderItem={(session) => {
             const schedule = getScheduleForSession(session.id);
-            if (!schedule?.classId) return null;
-            const sessionParticipants = participants
-              .filter((participant) => participant.classId === schedule.classId)
-              .map((participant) => users.find((user) => user.id === participant.userId))
-              .filter((user): user is NonNullable<typeof user> => user?.role === 'praktikan')
-              .sort((a, b) => a.name.localeCompare(b.name));
+            if (!schedule?.classId && !schedule?.labGroupId) return null;
+            const matchedLabGroupId = schedule.labGroupId ?? myLabGroups.find((group) => {
+              const normalizedCourse = schedule.praktikum.trim().toLocaleLowerCase();
+              const normalizedKelas = schedule.kelas.trim().toLocaleLowerCase();
+              if (group.course.trim().toLocaleLowerCase() !== normalizedCourse) return false;
+              const targetName = `${group.name} (${group.className})`.trim().toLocaleLowerCase();
+              return (
+                normalizedKelas === targetName ||
+                normalizedKelas === group.className.trim().toLocaleLowerCase() ||
+                normalizedKelas === group.name.trim().toLocaleLowerCase()
+              );
+            })?.id;
+            const sessionParticipants = (matchedLabGroupId
+              ? labMembers
+                  .filter((member) => member.labGroupId === matchedLabGroupId && member.role === 'praktikan')
+                  .map((member) => users.find((user) => user.id === member.userId) ?? {
+                    id: member.userId,
+                    name: member.name,
+                    role: 'praktikan' as const,
+                    identityNumber: member.identityNumber,
+                    program: '-',
+                  })
+              : participants
+                  .filter((participant) => participant.classId === schedule.classId)
+                  .map((participant) => users.find((user) => user.id === participant.userId))
+                  .filter((user): user is NonNullable<typeof user> => user?.role === 'praktikan')
+            ).sort((a, b) => a.name.localeCompare(b.name));
 
             return (
               <BlurView intensity={42} tint="light" style={[styles.card, styles.glassCard, { borderColor: theme.glassBorder }]}>
@@ -159,7 +186,7 @@ export default function AsistenPresensiScreen() {
                   const record = attendance.find((item) => item.sessionId === session.id && item.userId === participant.id);
                   const busy = manualBusyId === `${session.id}_${participant.id}`;
                   const statusLabel = record?.status === 'present'
-                    ? 'Hadir'
+                    ? record.punctuality === 'late' ? 'Hadir · Terlambat' : 'Hadir'
                     : record?.status === 'absent'
                       ? 'Alpha'
                       : record?.status === 'excused'
@@ -233,7 +260,7 @@ export default function AsistenPresensiScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
+  screen: { flex: 1, backgroundColor: '#F6F3EC' },
   content: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: Spacing.three, gap: Spacing.three },
   heading: { gap: Spacing.one },
   card: { padding: Spacing.three, borderWidth: 1, borderRadius: 20, gap: Spacing.two, overflow: 'hidden' },

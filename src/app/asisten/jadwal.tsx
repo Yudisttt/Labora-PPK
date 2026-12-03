@@ -2,7 +2,7 @@ import { createSession } from '@/services/sessions';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Platform,
@@ -21,10 +21,12 @@ import { BackButton } from '@/components/back-button';
 import { DashboardCapsule } from '@/components/dashboard-ui';
 import { PaginatedCards } from '@/components/paginated-cards';
 import { SessionStatusBadge } from '@/components/session-status-badge';
+import { StyledSearchBar } from '@/components/styled-search-bar';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { listenParticipants, type ClassParticipant } from '@/services/practicum-data';
 import { useApp } from '@/state/app-context';
 import type {
   AttendanceRecord,
@@ -56,19 +58,39 @@ export default function AsistenJadwalScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const {
+    currentUser,
     users,
     schedules,
     attendance,
+    myLabGroups,
+    myLabMemberships,
+    labMembers,
     openSession,
     closeSession,
     getUser,
+    getSchedule,
     getSessionsForSchedule,
   } = useApp();
+  const [classParticipants, setClassParticipants] = useState<ClassParticipant[]>([]);
+
+  useEffect(() => listenParticipants(setClassParticipants, () => {}), []);
 
   // Navigation & Filter States
   const [activeTab, setActiveTab] = useState<TabMode>('jadwal');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [filterModalVisible, setFilterModalVisible] = useState(false);
+  const assistantId = currentUser?.id;
+  const [participants, setParticipants] = useState<ClassParticipant[]>([]);
+  useEffect(() => listenParticipants(
+    setParticipants,
+    () => showToast('Daftar anggota kelas gagal dimuat. Muat ulang halaman lalu coba lagi.'),
+  ), []);
+  const assignedSchedules = useMemo(
+    () => schedules.filter((schedule) => schedule.assistantId === assistantId),
+    [assistantId, schedules],
+  );
+
 
   // Modal Detail States
   const [selectedSchedule, setSelectedSchedule] = useState<Schedule | null>(
@@ -89,21 +111,23 @@ export default function AsistenJadwalScreen() {
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
   const [reportModalText, setReportModalText] = useState<string | null>(null);
 
-  // List of all registered practitioners
-  const praktikanUsers = useMemo(
-    () => users.filter((u) => u.role === 'praktikan'),
-    [users],
-  );
-
+  const assignedLabGroups = useMemo(() => {
+    const assignedIds = new Set(
+      myLabMemberships
+        .filter((member) => member.role === 'asprak')
+        .map((member) => member.labGroupId),
+    );
+    return myLabGroups.filter((group) => assignedIds.has(group.id));
+  }, [myLabGroups, myLabMemberships]);
   // Quick Stats
-  const openSessionsCount = schedules.filter(
+  const openSessionsCount = assignedSchedules.filter(
     (schedule) => getSessionsForSchedule(schedule.id)[0]?.status === 'open',
   ).length;
-  const closedSessionsCount = schedules.filter(
+  const closedSessionsCount = assignedSchedules.filter(
     (schedule) => getSessionsForSchedule(schedule.id)[0]?.status === 'closed',
   ).length;
   const scheduledSessionsCount =
-    schedules.length - openSessionsCount - closedSessionsCount;
+    assignedSchedules.length - openSessionsCount - closedSessionsCount;
   function showToast(message: string) {
     setFeedbackToast(message);
     setTimeout(() => {
@@ -130,35 +154,57 @@ export default function AsistenJadwalScreen() {
       : `${action}. Periksa koneksi lalu coba lagi.`;
   }
 
-  // Filter schedules based on status, assistant, and search query
+  // Filter schedules based on status and search query, then sort so today's / nearest sessions appear first
   const filteredSchedules = useMemo(() => {
-    return schedules.filter((schedule) => {
-      const session = getSessionsForSchedule(schedule.id)[0];
+    const now = new Date();
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
-      if (
-        statusFilter !== 'all' &&
-        (session?.status ?? 'scheduled') !== statusFilter
-      ) {
-        return false;
-      }
+    return schedules
+      .filter((schedule) => {
+        const session = getSessionsForSchedule(schedule.id)[0];
 
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase();
-        const matchesPraktikum = schedule.praktikum
-          .toLowerCase()
-          .includes(query);
-        const matchesKelas = schedule.kelas.toLowerCase().includes(query);
-        const matchesRuang = schedule.ruang.toLowerCase().includes(query);
-        if (!matchesPraktikum && !matchesKelas && !matchesRuang) {
+        if (
+          statusFilter !== 'all' &&
+          (session?.status ?? 'scheduled') !== statusFilter
+        ) {
           return false;
         }
-      }
 
-      return true;
-    });
+        if (searchQuery.trim()) {
+          const query = searchQuery.toLowerCase();
+          const matchesPraktikum = schedule.praktikum
+            .toLowerCase()
+            .includes(query);
+          const matchesKelas = schedule.kelas.toLowerCase().includes(query);
+          const matchesRuang = schedule.ruang.toLowerCase().includes(query);
+          if (!matchesPraktikum && !matchesKelas && !matchesRuang) {
+            return false;
+          }
+        }
+
+        return true;
+      })
+      .sort((a, b) => {
+        const sessionA = getSessionsForSchedule(a.id)[0];
+        const sessionB = getSessionsForSchedule(b.id)[0];
+        const openA = sessionA?.status === 'open' ? 0 : 1;
+        const openB = sessionB?.status === 'open' ? 0 : 1;
+        if (openA !== openB) return openA - openB;
+
+        const dateA = a.date.slice(0, 10);
+        const dateB = b.date.slice(0, 10);
+        const isPastA = dateA < todayKey ? 1 : 0;
+        const isPastB = dateB < todayKey ? 1 : 0;
+        if (isPastA !== isPastB) return isPastA - isPastB;
+
+        if (isPastA === 0) {
+          return dateA.localeCompare(dateB) || a.startTime.localeCompare(b.startTime);
+        }
+        return dateB.localeCompare(dateA) || b.startTime.localeCompare(a.startTime);
+      });
   }, [
+    assignedSchedules,
     getSessionsForSchedule,
-    schedules,
     searchQuery,
     statusFilter,
   ]);
@@ -239,9 +285,77 @@ export default function AsistenJadwalScreen() {
     return grouped;
   }, [attendance]);
 
+  function resolveLabGroupIdForSchedule(schedule: Schedule | undefined): string | undefined {
+    if (!schedule) return undefined;
+    if (schedule.labGroupId) return schedule.labGroupId;
+    const normalizedCourse = schedule.praktikum.trim().toLocaleLowerCase();
+    const normalizedKelas = schedule.kelas.trim().toLocaleLowerCase();
+    return assignedLabGroups.find((group) => {
+      if (group.course.trim().toLocaleLowerCase() !== normalizedCourse) return false;
+      const targetName = `${group.name} (${group.className})`.trim().toLocaleLowerCase();
+      return (
+        normalizedKelas === targetName ||
+        normalizedKelas === group.className.trim().toLocaleLowerCase() ||
+        normalizedKelas === group.name.trim().toLocaleLowerCase()
+      );
+    })?.id;
+  }
+
+  function getSchedulePraktikan(schedule: Schedule | undefined): User[] {
+    if (!schedule) return [];
+
+    const labGroupId = resolveLabGroupIdForSchedule(schedule);
+    if (labGroupId) {
+      return labMembers
+        .filter(
+          (member) =>
+            member.labGroupId === labGroupId && member.role === 'praktikan',
+        )
+        .map((member) => {
+          const existing = users.find((user) => user.id === member.userId);
+          return (
+            existing ?? {
+              id: member.userId,
+              name: member.name,
+              role: 'praktikan' as const,
+              identityNumber: member.identityNumber,
+              program: '-',
+            }
+          );
+        })
+        .sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    if (schedule.classId) {
+      return classParticipants
+        .filter((item) => item.classId === schedule.classId)
+        .map((item) => users.find((user) => user.id === item.userId))
+        .filter((user): user is User => user?.role === 'praktikan')
+        .sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    return [];
+  }
+
   // Build attendance data for a given session
-  function getSessionAttendanceData(session: Session) {
+  function getSessionAttendanceData(session: Session, schedule?: Schedule) {
     const sessionRecords = attendanceBySessionId.get(session.id) ?? [];
+    const targetSchedule = schedule ?? getSchedule(session.scheduleId);
+    const enrolledPraktikan = getSchedulePraktikan(targetSchedule);
+    const enrolledById = new Map(enrolledPraktikan.map((user) => [user.id, user]));
+
+    sessionRecords.forEach((record) => {
+      if (!enrolledById.has(record.userId)) {
+        const user = users.find((item) => item.id === record.userId);
+        if (user?.role === 'praktikan') {
+          enrolledById.set(user.id, user);
+        }
+      }
+    });
+
+    const sessionPraktikan = [...enrolledById.values()].sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
 
     const recordByUserId = new Map<string, AttendanceRecord>();
 
@@ -253,7 +367,7 @@ export default function AsistenJadwalScreen() {
     const excusedUsers: { user: User; excusedAt: string | null }[] = [];
     const absentUsers: User[] = [];
 
-    praktikanUsers.forEach((praktikan) => {
+    sessionPraktikan.forEach((praktikan) => {
       const record = recordByUserId.get(praktikan.id);
       if (record?.status === 'present' && record.checkedInAt) {
         attendedUsers.push({
@@ -267,7 +381,7 @@ export default function AsistenJadwalScreen() {
       }
     });
 
-    const totalStudents = praktikanUsers.length;
+    const totalStudents = sessionPraktikan.length;
     const attendedCount = attendedUsers.length;
     const excusedCount = excusedUsers.length;
     const coveragePercent =
@@ -300,7 +414,7 @@ export default function AsistenJadwalScreen() {
       attendedCount,
       totalStudents,
       percentage,
-    } = getSessionAttendanceData(session);
+    } = getSessionAttendanceData(session, schedule);
 
     const assistant = getUser(schedule.assistantId);
     const sessionStatusLabel =
@@ -403,7 +517,7 @@ export default function AsistenJadwalScreen() {
   }[] = [
     { label: 'Perizinan', icon: 'document-text-outline', onPress: () => router.push('/asisten/izin') },
     { label: 'Jadwal', icon: 'calendar-outline', onPress: () => router.push('/asisten/kelola-jadwal') },
-    { label: 'Kelola Data', icon: 'albums-outline', onPress: () => router.push('/asisten/kelola-data') },
+    { label: 'Kelola Data', icon: 'folder-open-outline', onPress: () => router.push('/asisten/kelola-data') },
     { label: 'Peta', icon: 'map-outline', onPress: () => router.push('/asisten/peta') },
     { label: 'Presensi', icon: 'finger-print-outline', onPress: () => router.push('/asisten/presensi') },
     {
@@ -413,13 +527,16 @@ export default function AsistenJadwalScreen() {
     },
   ];
 
-  const filterChipSurface = (selected: boolean) => ({
-    backgroundColor: selected ? theme.primary : theme.glassGreenLight,
-    backgroundImage: selected
-      ? `linear-gradient(145deg, ${theme.moss} 0%, ${theme.primary} 100%)`
-      : `linear-gradient(145deg, ${theme.glassCard} 0%, ${theme.glassGreenSheen} 38%, ${theme.glassGreenLight} 100%)`,
-    borderColor: selected ? theme.glassBorderHighlight : theme.glassBorder,
-  });
+  const statusFilterOptions: {
+    value: StatusFilter;
+    label: string;
+    count: number;
+  }[] = [
+    { value: 'all', label: 'Semua Status', count: assignedSchedules.length },
+    { value: 'open', label: 'Dibuka', count: openSessionsCount },
+    { value: 'scheduled', label: 'Terjadwal', count: scheduledSessionsCount },
+    { value: 'closed', label: 'Ditutup', count: closedSessionsCount },
+  ];
 
   const rekapSearchKey = rekapSearchPraktikan.trim().toLowerCase();
   const rekapMatchesSearch = (name: string, identityNumber: string) =>
@@ -433,7 +550,7 @@ export default function AsistenJadwalScreen() {
     praktikum.toLowerCase().includes(rekapQueryKey) ||
     ruang.toLowerCase().includes(rekapQueryKey);
 
-  const visibleRekapRows = schedules
+  const visibleRekapRows = assignedSchedules
     .filter((schedule) =>
       rekapSelectedScheduleId === 'all'
         ? true
@@ -446,7 +563,7 @@ export default function AsistenJadwalScreen() {
       const session = getSessionsForSchedule(schedule.id)[0];
       if (!session) return [];
 
-      const data = getSessionAttendanceData(session);
+      const data = getSessionAttendanceData(session, schedule);
 
       return [
         {
@@ -522,17 +639,19 @@ export default function AsistenJadwalScreen() {
                     style={({ pressed }) => [
                       styles.shortcutTile,
                       {
-                        backgroundColor: '#D0CCB5',
+                        backgroundColor: '#FFFFFF',
                         borderColor: theme.glassBorderHighlight,
                         shadowColor: theme.primary,
                       },
                       pressed && styles.pressed,
                     ]}>
-                    <Ionicons
-                      name={shortcut.icon}
-                      size={23}
-                      color={theme.primary}
-                    />
+                    <View style={styles.quickIconCircle}>
+                      <Ionicons
+                        name={shortcut.icon}
+                        size={21}
+                        color={theme.primary}
+                      />
+                    </View>
                     <ThemedText
                       type="smallBold"
                       numberOfLines={2}
@@ -553,116 +672,50 @@ export default function AsistenJadwalScreen() {
           {activeTab === 'jadwal' && (
             <View style={styles.tabContent}>
               {/* Search & Filter Controls */}
-              <View style={styles.filterSection}>
-                {/* Search Bar */}
-                <View
-                  style={[
-                    styles.searchBox,
+              <View style={styles.searchFilterRow}>
+                <StyledSearchBar
+                  style={styles.searchBar}
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  placeholder="Cari mata praktikum, kelas, ruang..."
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    statusFilter === 'all'
+                      ? 'Buka filter jadwal'
+                      : `Filter jadwal aktif: ${statusFilterOptions.find((option) => option.value === statusFilter)?.label}`
+                  }
+                  accessibilityState={{ expanded: filterModalVisible }}
+                  onPress={() => setFilterModalVisible(true)}
+                  style={({ pressed }) => [
+                    styles.filterButton,
                     {
-                      backgroundColor: theme.backgroundElement,
-                      borderColor: theme.border,
+                      backgroundColor:
+                        statusFilter === 'all' ? '#FFFFFF' : theme.primary,
+                      borderColor:
+                        statusFilter === 'all'
+                          ? theme.glassBorderHighlight
+                          : theme.primary,
                     },
+                    pressed && styles.pressed,
                   ]}>
-                  <TextInput
-                    value={searchQuery}
-                    onChangeText={setSearchQuery}
-                    placeholder="Cari mata praktikum, kelas, ruang..."
-                    placeholderTextColor="#7F735B"
-                    style={[styles.searchInput, { color: theme.text }]}
+                  <Ionicons
+                    name="filter-outline"
+                    size={18}
+                    color={
+                      statusFilter === 'all' ? theme.primary : theme.primaryText
+                    }
                   />
-                  {searchQuery.length > 0 && (
-                    <Pressable
-                      onPress={() => setSearchQuery('')}
-                      style={styles.searchClearButton}>
-                      <ThemedText type="small" themeColor="textSecondary">
-                        ✕
-                      </ThemedText>
-                    </Pressable>
-                  )}
-                </View>
-
-                {/* Status Filters */}
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  style={styles.filterChipsScroll}
-                  contentContainerStyle={styles.filterChipsContainer}>
-                    <Pressable
-                      onPress={() => setStatusFilter('all')}
-                      style={[
-                        styles.chip,
-                        filterChipSurface(statusFilter === 'all'),
-                      ]}>
-                      <ThemedText
-                        type="smallBold"
-                        numberOfLines={1}
-                        style={{
-                          color:
-                            statusFilter === 'all'
-                              ? theme.primaryText
-                              : theme.text,
-                        }}>
-                        Semua Status
-                      </ThemedText>
-                    </Pressable>
-
-                    <Pressable
-                      onPress={() => setStatusFilter('open')}
-                      style={[
-                        styles.chip,
-                        filterChipSurface(statusFilter === 'open'),
-                      ]}>
-                      <ThemedText
-                        type="smallBold"
-                        numberOfLines={1}
-                        style={{
-                          color:
-                            statusFilter === 'open'
-                              ? theme.primaryText
-                              : theme.text,
-                        }}>
-                        Dibuka ({openSessionsCount})
-                      </ThemedText>
-                    </Pressable>
-
-                    <Pressable
-                      onPress={() => setStatusFilter('scheduled')}
-                      style={[
-                        styles.chip,
-                        filterChipSurface(statusFilter === 'scheduled'),
-                      ]}>
-                      <ThemedText
-                        type="smallBold"
-                        numberOfLines={1}
-                        style={{
-                          color:
-                            statusFilter === 'scheduled'
-                              ? theme.primaryText
-                              : theme.text,
-                        }}>
-                        Terjadwal ({scheduledSessionsCount})
-                      </ThemedText>
-                    </Pressable>
-
-                    <Pressable
-                      onPress={() => setStatusFilter('closed')}
-                      style={[
-                        styles.chip,
-                        filterChipSurface(statusFilter === 'closed'),
-                      ]}>
-                      <ThemedText
-                        type="smallBold"
-                        numberOfLines={1}
-                        style={{
-                          color:
-                            statusFilter === 'closed'
-                              ? theme.primaryText
-                              : theme.text,
-                        }}>
-                        Ditutup ({closedSessionsCount})
-                      </ThemedText>
-                    </Pressable>
-                </ScrollView>
+                  <ThemedText
+                    type="smallBold"
+                    style={{
+                      color:
+                        statusFilter === 'all' ? theme.text : theme.primaryText,
+                    }}>
+                    Filter
+                  </ThemedText>
+                </Pressable>
               </View>
 
               {/* Schedules List */}
@@ -710,12 +763,12 @@ export default function AsistenJadwalScreen() {
                     const assistant = getUser(schedule.assistantId);
 
                     const attendanceData = session
-                      ? getSessionAttendanceData(session)
+                      ? getSessionAttendanceData(session, schedule)
                       : {
                           attendedCount: 0,
                           excusedCount: 0,
                           coveragePercent: 0,
-                          totalStudents: praktikanUsers.length,
+                          totalStudents: getSchedulePraktikan(schedule).length,
                           percentage: 0,
                         };
 
@@ -1056,6 +1109,91 @@ export default function AsistenJadwalScreen() {
             </View>
           )}
 
+          <Modal
+            visible={filterModalVisible}
+            transparent
+            animationType="fade"
+            onRequestClose={() => setFilterModalVisible(false)}>
+            <View style={styles.confirmBackdrop}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Tutup filter jadwal"
+                style={StyleSheet.absoluteFill}
+                onPress={() => setFilterModalVisible(false)}
+              />
+              <ThemedView
+                style={[
+                  styles.confirmCard,
+                  {
+                    backgroundColor: theme.backgroundElement,
+                    borderColor: theme.border,
+                  },
+                ]}>
+                <View style={styles.filterModalHeader}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <ThemedText type="subtitle" style={styles.confirmTitle}>
+                      Filter Jadwal
+                    </ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      Pilih status sesi yang ingin ditampilkan.
+                    </ThemedText>
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Tutup filter"
+                    onPress={() => setFilterModalVisible(false)}
+                    style={({ pressed }) => [
+                      styles.modalCloseCircle,
+                      pressed && styles.pressed,
+                    ]}>
+                    <Ionicons name="close" size={17} color="#242B18" />
+                  </Pressable>
+                </View>
+                <View style={styles.filterOptionList}>
+                  {statusFilterOptions.map((option) => {
+                    const selected = statusFilter === option.value;
+                    return (
+                      <Pressable
+                        key={option.value}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected }}
+                        onPress={() => {
+                          setStatusFilter(option.value);
+                          setFilterModalVisible(false);
+                        }}
+                        style={({ pressed }) => [
+                          styles.filterOption,
+                          {
+                            backgroundColor: selected
+                              ? theme.glassGreenLight
+                              : theme.backgroundElement,
+                            borderColor: selected ? theme.primary : theme.border,
+                          },
+                          pressed && styles.pressed,
+                        ]}>
+                        <ThemedText type="smallBold" style={{ flex: 1 }}>
+                          {option.label}
+                        </ThemedText>
+                        <View style={styles.filterOptionTrailing}>
+                          <ThemedText type="small" themeColor="textSecondary">
+                            {option.count}
+                          </ThemedText>
+                          {selected ? (
+                            <Ionicons
+                              name="checkmark-circle"
+                              size={20}
+                              color={theme.primary}
+                            />
+                          ) : null}
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </ThemedView>
+            </View>
+          </Modal>
+
           {/* ============================================================== */}
           {/* REKAP PRESENSI KESELURUHAN */}
           {/* ============================================================== */}
@@ -1078,20 +1216,22 @@ export default function AsistenJadwalScreen() {
               <View
                 style={[
                   styles.rekapStatPanel,
-                  { backgroundColor: '#F7F1E7', borderColor: '#C8B995' },
+                  { backgroundColor: '#EDE5D4', borderColor: '#DDD2BC' },
                 ]}>
                 <View style={styles.rekapStatPanelItem}>
-                  <Ionicons
-                    name="calendar-outline"
-                    size={24}
-                    color={theme.primary}
-                  />
+                  <View style={styles.rekapStatIconCircle}>
+                    <Ionicons
+                      name="calendar-outline"
+                      size={19}
+                      color={theme.primary}
+                    />
+                  </View>
                   <ThemedText
                     type="smallBold"
                     style={[styles.rekapStatNumber, { color: theme.primary }]}>
                     {visibleRekapRows.length}
                   </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
+                  <ThemedText type="small" style={styles.rekapStatLabel}>
                     Jadwal
                   </ThemedText>
                 </View>
@@ -1099,22 +1239,24 @@ export default function AsistenJadwalScreen() {
                 <View
                   style={[
                     styles.rekapStatDivider,
-                    { backgroundColor: '#C8B995' },
+                    { backgroundColor: '#D8CEB8' },
                   ]}
                 />
 
                 <View style={styles.rekapStatPanelItem}>
-                  <Ionicons
-                    name="radio-button-on-outline"
-                    size={24}
-                    color={theme.moss}
-                  />
+                  <View style={styles.rekapStatIconCircle}>
+                    <Ionicons
+                      name="radio-button-on-outline"
+                      size={19}
+                      color={theme.primary}
+                    />
+                  </View>
                   <ThemedText
                     type="smallBold"
-                    style={[styles.rekapStatNumber, { color: theme.moss }]}>
+                    style={[styles.rekapStatNumber, { color: theme.primary }]}>
                     {visibleRekapRows.filter((row) => row.session.status === 'open').length}
                   </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
+                  <ThemedText type="small" style={styles.rekapStatLabel}>
                     Sesi Dibuka
                   </ThemedText>
                 </View>
@@ -1122,22 +1264,24 @@ export default function AsistenJadwalScreen() {
                 <View
                   style={[
                     styles.rekapStatDivider,
-                    { backgroundColor: '#C8B995' },
+                    { backgroundColor: '#D8CEB8' },
                   ]}
                 />
 
                 <View style={styles.rekapStatPanelItem}>
-                  <Ionicons
-                    name="stats-chart-outline"
-                    size={24}
-                    color={theme.primary}
-                  />
+                  <View style={styles.rekapStatIconCircle}>
+                    <Ionicons
+                      name="stats-chart-outline"
+                      size={19}
+                      color={theme.primary}
+                    />
+                  </View>
                   <ThemedText
                     type="smallBold"
                     style={[styles.rekapStatNumber, { color: theme.primary }]}>
                     {averagePresencePercent}%
                   </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
+                  <ThemedText type="small" style={styles.rekapStatLabel}>
                     Rata-rata Hadir
                   </ThemedText>
                 </View>
@@ -1149,31 +1293,12 @@ export default function AsistenJadwalScreen() {
 
               {/* Search mata kuliah / lab */}
               <View style={styles.rekapSearchRow}>
-                <View
-                  style={[
-                    styles.searchBox,
-                    styles.rekapSearchField,
-                    { backgroundColor: '#F7F1E7', borderColor: '#C8B995' },
-                  ]}>
-                  <TextInput
-                    value={rekapSearchQuery}
-                    onChangeText={setRekapSearchQuery}
-                    placeholder="Cari mata kuliah atau lab"
-                    placeholderTextColor="#7F735B"
-                    style={[styles.searchInput, { color: theme.text }]}
-                  />
-                  {rekapSearchQuery.length > 0 && (
-                    <Pressable
-                      onPress={() => setRekapSearchQuery('')}
-                      style={styles.searchClearButton}>
-                      <ThemedText
-                        type="smallBold"
-                        style={{ color: theme.primary }}>
-                        ✕
-                      </ThemedText>
-                    </Pressable>
-                  )}
-                </View>
+                <StyledSearchBar
+                  value={rekapSearchQuery}
+                  onChangeText={setRekapSearchQuery}
+                  placeholder="Cari mata kuliah atau lab"
+                  style={styles.rekapSearchField}
+                />
 
                 <Pressable
                   accessibilityRole="button"
@@ -1210,8 +1335,8 @@ export default function AsistenJadwalScreen() {
                         backgroundColor:
                           rekapSelectedScheduleId === 'all'
                             ? theme.primary
-                            : '#F7F1E7',
-                        borderColor: '#C8B995',
+                            : '#F6F3EC',
+                        borderColor: '#E6E0D2',
                       },
                     ]}>
                     <ThemedText
@@ -1226,7 +1351,7 @@ export default function AsistenJadwalScreen() {
                     </ThemedText>
                   </Pressable>
 
-                  {schedules.map((schedule) => (
+                  {assignedSchedules.map((schedule) => (
                     <Pressable
                       key={schedule.id}
                       onPress={() => setRekapSelectedScheduleId(schedule.id)}
@@ -1236,8 +1361,8 @@ export default function AsistenJadwalScreen() {
                           backgroundColor:
                             rekapSelectedScheduleId === schedule.id
                               ? theme.primary
-                              : '#F7F1E7',
-                          borderColor: '#C8B995',
+                              : '#F6F3EC',
+                          borderColor: '#E6E0D2',
                         },
                       ]}>
                       <ThemedText
@@ -1259,7 +1384,10 @@ export default function AsistenJadwalScreen() {
               {visibleRekapRows.length === 0 ? (
                 <ThemedView
                   type="backgroundElement"
-                  style={[styles.rekapTableEmpty, { borderColor: '#C8B995' }]}>
+                  style={[
+                    styles.rekapTableEmpty,
+                    { backgroundColor: '#EDE5D4', borderColor: '#DDD2BC' },
+                  ]}>
                   <ThemedText type="small" themeColor="textSecondary">
                     Tidak ada jadwal yang cocok dengan filter.
                   </ThemedText>
@@ -1276,8 +1404,8 @@ export default function AsistenJadwalScreen() {
                         style={[
                           styles.rekapCard,
                           {
-                            backgroundColor: '#F7F1E7',
-                            borderColor: expanded ? theme.primary : '#C8B995',
+                            backgroundColor: '#EDE5D4',
+                            borderColor: expanded ? theme.primary : '#DDD2BC',
                           },
                         ]}>
                         <View style={styles.rekapCardHeaderRow}>
@@ -1319,8 +1447,8 @@ export default function AsistenJadwalScreen() {
                               styles.progressBarTrack,
                               styles.rekapCardProgress,
                               {
-                                backgroundColor: '#EDE4D5',
-                                borderColor: '#C8B995',
+                                backgroundColor: '#EDE8DC',
+                                borderColor: '#E6E0D2',
                               },
                             ]}>
                             <View
@@ -1347,7 +1475,7 @@ export default function AsistenJadwalScreen() {
                                 borderColor: theme.primary,
                                 backgroundColor: expanded
                                   ? theme.primary
-                                  : 'transparent',
+                                  : '#F6F3EC',
                               },
                               pressed && styles.pressed,
                             ]}>
@@ -1398,7 +1526,7 @@ export default function AsistenJadwalScreen() {
                 style={[
                   styles.modalSheet,
                   {
-                    backgroundColor: theme.backgroundElement,
+                    backgroundColor: '#F6F3EC',
                     paddingBottom: insets.bottom + Spacing.four,
                   },
                 ]}>
@@ -1409,10 +1537,10 @@ export default function AsistenJadwalScreen() {
                   onPress={() => setSelectedSchedule(null)}
                   style={styles.modalHandlePressable}>
                   <View
-                  style={[
-                    styles.modalHandle,
-                    { backgroundColor: theme.border },
-                  ]}
+                    style={[
+                      styles.modalHandle,
+                      { backgroundColor: '#D8CEB8' },
+                    ]}
                   />
                 </Pressable>
 
@@ -1423,134 +1551,166 @@ export default function AsistenJadwalScreen() {
                     keyboardShouldPersistTaps="handled">
                     {/* Modal Header */}
                     <View style={styles.modalHeader}>
-                      <View style={{ flex: 1, gap: Spacing.half }}>
-                        <ThemedText type="subtitle" style={{ fontSize: 20 }}>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <ThemedText type="subtitle" style={styles.modalTitleText}>
                           {selectedSchedule.praktikum}
                         </ThemedText>
-                        <ThemedText
-                          type="small"
-                          themeColor="textSecondary">
+                        <ThemedText type="small" style={{ color: '#6A6E5C' }}>
                           {selectedSchedule.kelas} · {selectedSchedule.ruang}
                         </ThemedText>
                       </View>
-                      <SessionStatusBadge status={activeModalSession.status} />
+                      <View style={styles.modalHeaderRight}>
+                        <SessionStatusBadge status={activeModalSession.status} />
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Tutup"
+                          onPress={() => setSelectedSchedule(null)}
+                          style={({ pressed }) => [
+                            styles.modalCloseCircle,
+                            pressed && styles.pressed,
+                          ]}>
+                          <Ionicons name="close" size={17} color="#242B18" />
+                        </Pressable>
+                      </View>
                     </View>
 
-                    {/* DETAIL SESI & KONTROL (SRS-04 & SRS-05) */}
+                    {/* DETAIL SESI & KONTROL */}
                     <View style={styles.modalTabBody}>
-                        {/* Section Spesifikasi Jadwal Praktikum (SRS-04) */}
-                        <View
-                          style={[
-                            styles.modalSectionCard,
-                            {
-                              backgroundColor: theme.background,
-                              borderColor: theme.border,
-                            },
-                          ]}>
+                      {/* Section Spesifikasi Jadwal Praktikum (SRS-04) */}
+                      <View style={styles.modalSectionCard}>
+                        <View style={styles.modalSectionHeaderRow}>
+                          <View style={styles.modalSectionIconWrap}>
+                            <Ionicons
+                              name="information-circle-outline"
+                              size={16}
+                              color={theme.primary}
+                            />
+                          </View>
                           <ThemedText
                             type="smallBold"
                             style={styles.modalSectionHeading}>
                             Informasi Jadwal Praktikum
                           </ThemedText>
+                        </View>
 
-                          <View style={styles.modalDetailRow}>
-                            <ThemedText
-                              type="small"
-                              themeColor="textSecondary">
-                              Mata Kuliah / Praktikum
+                        <View style={styles.modalDetailList}>
+                          <View style={[styles.modalDetailRow, styles.modalDetailRowBorder]}>
+                            <ThemedText type="small" style={styles.modalDetailLabel}>
+                              Mata Kuliah
                             </ThemedText>
-                            <ThemedText type="smallBold">
+                            <ThemedText type="smallBold" style={styles.modalDetailValue}>
                               {selectedSchedule.praktikum}
                             </ThemedText>
                           </View>
 
-                          <View style={styles.modalDetailRow}>
-                            <ThemedText
-                              type="small"
-                              themeColor="textSecondary">
+                          <View style={[styles.modalDetailRow, styles.modalDetailRowBorder]}>
+                            <ThemedText type="small" style={styles.modalDetailLabel}>
                               Kelas
                             </ThemedText>
-                            <ThemedText type="smallBold">
+                            <ThemedText type="smallBold" style={styles.modalDetailValue}>
                               {selectedSchedule.kelas}
                             </ThemedText>
                           </View>
 
-                          <View style={styles.modalDetailRow}>
-                            <ThemedText
-                              type="small"
-                              themeColor="textSecondary">
+                          <View style={[styles.modalDetailRow, styles.modalDetailRowBorder]}>
+                            <ThemedText type="small" style={styles.modalDetailLabel}>
                               Ruang Laboratorium
                             </ThemedText>
-                            <ThemedText type="smallBold">
+                            <ThemedText type="smallBold" style={styles.modalDetailValue}>
                               {selectedSchedule.ruang}
                             </ThemedText>
                           </View>
 
-                          <View style={styles.modalDetailRow}>
-                            <ThemedText
-                              type="small"
-                              themeColor="textSecondary">
+                          <View style={[styles.modalDetailRow, styles.modalDetailRowBorder]}>
+                            <ThemedText type="small" style={styles.modalDetailLabel}>
                               Hari & Tanggal
                             </ThemedText>
-                            <ThemedText type="smallBold">
+                            <ThemedText type="smallBold" style={styles.modalDetailValue}>
                               {formatDate(selectedSchedule.date)}
                             </ThemedText>
                           </View>
 
-                          <View style={styles.modalDetailRow}>
-                            <ThemedText
-                              type="small"
-                              themeColor="textSecondary">
+                          <View style={[styles.modalDetailRow, styles.modalDetailRowBorder]}>
+                            <ThemedText type="small" style={styles.modalDetailLabel}>
                               Waktu Praktikum
                             </ThemedText>
-                            <ThemedText type="smallBold">
+                            <ThemedText type="smallBold" style={styles.modalDetailValue}>
                               {selectedSchedule.startTime} -{' '}
                               {selectedSchedule.endTime} WIB
                             </ThemedText>
                           </View>
 
                           <View style={styles.modalDetailRow}>
-                            <ThemedText
-                              type="small"
-                              themeColor="textSecondary">
-                              Asisten Penanggung Jawab
+                            <ThemedText type="small" style={styles.modalDetailLabel}>
+                              Asisten
                             </ThemedText>
-                            <ThemedText type="smallBold">
+                            <ThemedText type="smallBold" style={styles.modalDetailValue}>
                               {getUser(selectedSchedule.assistantId)?.name ??
                                 '-'}
                             </ThemedText>
                           </View>
                         </View>
+                      </View>
 
-                        {/* Kontrol Sesi Presensi: Buka & Tutup (SRS-05) */}
-                        <View
-                          style={[
-                            styles.sessionControlCard,
-                            {
-                              backgroundColor:
+                      {/* Kontrol Sesi Presensi: Buka & Tutup (SRS-05) */}
+                      <View
+                        style={[
+                          styles.sessionControlCard,
+                          {
+                            backgroundColor:
+                              activeModalSession.status === 'open'
+                                ? '#E3ECD4'
+                                : activeModalSession.status === 'closed'
+                                  ? '#F9E8E6'
+                                  : '#EDE5D4',
+                            borderColor:
+                              activeModalSession.status === 'open'
+                                ? theme.moss
+                                : activeModalSession.status === 'closed'
+                                  ? '#E5A9A3'
+                                  : '#DDD2BC',
+                          },
+                        ]}>
+                        <View style={styles.modalSectionHeaderRow}>
+                          <View
+                            style={[
+                              styles.modalSectionIconWrap,
+                              {
+                                backgroundColor:
+                                  activeModalSession.status === 'open'
+                                    ? theme.primary
+                                    : activeModalSession.status === 'closed'
+                                      ? theme.danger
+                                      : '#F6F3EC',
+                              },
+                            ]}>
+                            <Ionicons
+                              name={
                                 activeModalSession.status === 'open'
-                                  ? '#E8F0DC'
+                                  ? 'radio-button-on'
                                   : activeModalSession.status === 'closed'
-                                    ? '#F8EAEA'
-                                    : '#F2EADB',
-                              borderColor:
-                                activeModalSession.status === 'open'
+                                    ? 'checkmark-done'
+                                    : 'time-outline'
+                              }
+                              size={15}
+                              color={
+                                activeModalSession.status === 'scheduled'
                                   ? theme.primary
-                                  : activeModalSession.status === 'closed'
-                                    ? theme.danger
-                                    : theme.border,
-                            },
-                          ]}>
+                                  : '#FFFFFF'
+                              }
+                            />
+                          </View>
                           <ThemedText
                             type="smallBold"
                             style={{
+                              flex: 1,
                               fontSize: 15,
                               color:
                                 activeModalSession.status === 'open'
                                   ? theme.primary
                                   : activeModalSession.status === 'closed'
                                     ? theme.danger
-                                    : theme.text,
+                                    : '#242B18',
                             }}>
                             {activeModalSession.status === 'open'
                               ? 'Presensi Sedang Berlangsung'
@@ -1558,69 +1718,28 @@ export default function AsistenJadwalScreen() {
                                 ? 'Sesi Telah Selesai & Ditutup'
                                 : 'Sesi Belum Dibuka'}
                           </ThemedText>
+                        </View>
 
-                          <ThemedText
-                            type="small"
-                            themeColor="textSecondary">
-                            {activeModalSession.status === 'open'
-                              ? 'Praktikan saat ini diizinkan untuk mencatat kehadiran. Tekan "Tutup Sesi" di bawah ini setelah batas waktu kehadiran berakhir.'
-                              : activeModalSession.status === 'closed'
-                                ? 'Presensi sudah tidak dapat diakses oleh praktikan. Jika ada praktikan yang membutuhkan dispensasi, Anda dapat membuka kembali sesi ini.'
-                                : 'Praktikan kelas ini belum dapat melakukan presensi. Buka sesi sekarang agar praktikan dapat melakukan check-in.'}
-                          </ThemedText>
+                        <ThemedText type="small" style={{ color: '#6A6E5C', lineHeight: 19 }}>
+                          {activeModalSession.status === 'open'
+                            ? 'Praktikan saat ini diizinkan untuk mencatat kehadiran. Tekan "Tutup Sesi" di bawah ini setelah batas waktu kehadiran berakhir.'
+                            : activeModalSession.status === 'closed'
+                              ? 'Presensi sudah tidak dapat diakses oleh praktikan. Jika ada praktikan yang membutuhkan dispensasi, Anda dapat membuka kembali sesi ini.'
+                              : 'Praktikan kelas ini belum dapat melakukan presensi. Buka sesi sekarang agar praktikan dapat melakukan check-in.'}
+                        </ThemedText>
 
-                          {activeModalSession.status === 'scheduled' && (() => {
-                            const modalWindow =
-                              getPracticumWindowState(selectedSchedule);
-                            const canOpen = modalWindow.phase === 'open';
+                        {activeModalSession.status === 'scheduled' && (() => {
+                          const modalWindow =
+                            getPracticumWindowState(selectedSchedule);
+                          const canOpen = modalWindow.phase === 'open';
 
-                            return (
-                              <Pressable
-                                accessibilityRole="button"
-                                accessibilityState={{ disabled: !canOpen }}
-                                disabled={!canOpen}
-                                onPress={() =>
-                                  handleOpenSession(
-                                    activeModalSession,
-                                    selectedSchedule,
-                                  )
-                                }
-                                style={({ pressed }) => [
-                                  styles.primaryActionButton,
-                                  {
-                                    backgroundColor: canOpen
-                                      ? theme.primary
-                                      : theme.backgroundSelected,
-                                    borderColor: canOpen
-                                      ? theme.primary
-                                      : theme.border,
-                                  },
-                                  !canOpen && styles.disabledButton,
-                                  pressed && canOpen && styles.pressed,
-                                ]}>
-                                <ThemedText
-                                  type="smallBold"
-                                  style={{
-                                    color: canOpen
-                                      ? theme.primaryText
-                                      : theme.textSecondary,
-                                    fontSize: 15,
-                                  }}>
-                                  {getSessionButtonLabel(
-                                    modalWindow.phase,
-                                    selectedSchedule.startTime,
-                                    'Buka Sesi Presensi Sekarang',
-                                  )}
-                                </ThemedText>
-                              </Pressable>
-                            );
-                          })()}
-
-                          {activeModalSession.status === 'open' && (
+                          return (
                             <Pressable
                               accessibilityRole="button"
+                              accessibilityState={{ disabled: !canOpen }}
+                              disabled={!canOpen}
                               onPress={() =>
-                                handleCloseSession(
+                                handleOpenSession(
                                   activeModalSession,
                                   selectedSchedule,
                                 )
@@ -1628,70 +1747,94 @@ export default function AsistenJadwalScreen() {
                               style={({ pressed }) => [
                                 styles.primaryActionButton,
                                 {
-                                  backgroundColor: theme.danger,
-                                  borderColor: theme.danger,
+                                  backgroundColor: canOpen
+                                    ? theme.primary
+                                    : '#E2DAC6',
                                 },
-                                pressed && styles.pressed,
+                                !canOpen && styles.disabledButton,
+                                pressed && canOpen && styles.pressed,
                               ]}>
                               <ThemedText
                                 type="smallBold"
                                 style={{
-                                  color: '#FFFFFF',
-                                  fontSize: 15,
+                                  color: canOpen ? '#FFFFFF' : '#6A6E5C',
+                                  fontSize: 14,
                                 }}>
-                                Tutup Sesi Presensi Sekarang
+                                {getSessionButtonLabel(
+                                  modalWindow.phase,
+                                  selectedSchedule.startTime,
+                                  'Buka Sesi Presensi Sekarang',
+                                )}
                               </ThemedText>
                             </Pressable>
-                          )}
+                          );
+                        })()}
 
-                          {activeModalSession.status === 'closed' && (() => {
-                            const modalWindow =
-                              getPracticumWindowState(selectedSchedule);
-                            const canReopen = modalWindow.phase === 'open';
+                        {activeModalSession.status === 'open' && (
+                          <Pressable
+                            accessibilityRole="button"
+                            onPress={() =>
+                              handleCloseSession(
+                                activeModalSession,
+                                selectedSchedule,
+                              )
+                            }
+                            style={({ pressed }) => [
+                              styles.primaryActionButton,
+                              { backgroundColor: theme.danger },
+                              pressed && styles.pressed,
+                            ]}>
+                            <ThemedText
+                              type="smallBold"
+                              style={{ color: '#FFFFFF', fontSize: 14 }}>
+                              Tutup Sesi Presensi Sekarang
+                            </ThemedText>
+                          </Pressable>
+                        )}
 
-                            return (
-                              <Pressable
-                                accessibilityRole="button"
-                                accessibilityState={{ disabled: !canReopen }}
-                                disabled={!canReopen}
-                                onPress={() =>
-                                  handleOpenSession(
-                                    activeModalSession,
-                                    selectedSchedule,
-                                  )
-                                }
-                                style={({ pressed }) => [
-                                  styles.primaryActionButton,
-                                  {
-                                    backgroundColor: canReopen
-                                      ? theme.primary
-                                      : theme.backgroundSelected,
-                                    borderColor: canReopen
-                                      ? theme.primary
-                                      : theme.border,
-                                  },
-                                  !canReopen && styles.disabledButton,
-                                  pressed && canReopen && styles.pressed,
-                                ]}>
-                                <ThemedText
-                                  type="smallBold"
-                                  style={{
-                                    color: canReopen
-                                      ? theme.primaryText
-                                      : theme.textSecondary,
-                                    fontSize: 15,
-                                  }}>
-                                  {getSessionButtonLabel(
-                                    modalWindow.phase,
-                                    selectedSchedule.startTime,
-                                    'Buka Kembali Sesi Presensi',
-                                  )}
-                                </ThemedText>
-                              </Pressable>
-                            );
-                          })()}
-                        </View>
+                        {activeModalSession.status === 'closed' && (() => {
+                          const modalWindow =
+                            getPracticumWindowState(selectedSchedule);
+                          const canReopen = modalWindow.phase === 'open';
+
+                          return (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityState={{ disabled: !canReopen }}
+                              disabled={!canReopen}
+                              onPress={() =>
+                                handleOpenSession(
+                                  activeModalSession,
+                                  selectedSchedule,
+                                )
+                              }
+                              style={({ pressed }) => [
+                                styles.primaryActionButton,
+                                {
+                                  backgroundColor: canReopen
+                                    ? theme.primary
+                                    : '#E2DAC6',
+                                },
+                                !canReopen && styles.disabledButton,
+                                pressed && canReopen && styles.pressed,
+                              ]}>
+                              <ThemedText
+                                type="smallBold"
+                                style={{
+                                  color: canReopen ? '#FFFFFF' : '#6A6E5C',
+                                  fontSize: 14,
+                                }}>
+                                {getSessionButtonLabel(
+                                  modalWindow.phase,
+                                  selectedSchedule.startTime,
+                                  'Buka Kembali Sesi Presensi',
+                                )}
+                              </ThemedText>
+                            </Pressable>
+                          );
+                        })()}
                       </View>
+                    </View>
 
                     {/* Modal Close Button */}
                   </ScrollView>
@@ -1893,8 +2036,8 @@ export default function AsistenJadwalScreen() {
                         style={[
                           styles.rekapDetailSheet,
                           {
-                            backgroundColor: '#F7F1E7',
-                            borderColor: '#C8B995',
+                            backgroundColor: '#F6F3EC',
+                            borderColor: '#E6E0D2',
                             paddingBottom: insets.bottom + Spacing.four,
                           },
                         ]}>
@@ -1930,8 +2073,8 @@ export default function AsistenJadwalScreen() {
                             style={({ pressed }) => [
                               styles.closeDetailButton,
                               {
-                                backgroundColor: '#F7F1E7',
-                                borderColor: '#C8B995',
+                                backgroundColor: '#F6F3EC',
+                                borderColor: '#E6E0D2',
                               },
                               pressed && styles.pressed,
                             ]}>
@@ -1983,8 +2126,8 @@ export default function AsistenJadwalScreen() {
                           style={[
                             styles.progressBarTrack,
                             {
-                              backgroundColor: '#EDE4D5',
-                              borderColor: '#C8B995',
+                              backgroundColor: '#EDE8DC',
+                              borderColor: '#E6E0D2',
                             },
                           ]}>
                           <View
@@ -1998,33 +2141,11 @@ export default function AsistenJadwalScreen() {
                           />
                         </View>
 
-                        <View
-                          style={[
-                            styles.searchBox,
-                            {
-                              backgroundColor: '#F7F1E7',
-                              borderColor: '#C8B995',
-                            },
-                          ]}>
-                          <TextInput
-                            value={rekapSearchPraktikan}
-                            onChangeText={setRekapSearchPraktikan}
-                            placeholder="Cari nama atau NIM praktikan..."
-                            placeholderTextColor="#7F735B"
-                            style={[styles.searchInput, { color: theme.text }]}
-                          />
-                          {rekapSearchPraktikan.length > 0 && (
-                            <Pressable
-                              onPress={() => setRekapSearchPraktikan('')}
-                              style={styles.searchClearButton}>
-                              <ThemedText
-                                type="smallBold"
-                                style={{ color: theme.primary }}>
-                                ✕
-                              </ThemedText>
-                            </Pressable>
-                          )}
-                        </View>
+                        <StyledSearchBar
+                          value={rekapSearchPraktikan}
+                          onChangeText={setRekapSearchPraktikan}
+                          placeholder="Cari nama atau NIM praktikan..."
+                        />
 
                         <ScrollView
                           style={styles.rekapDetailScroll}
@@ -2148,9 +2269,7 @@ export default function AsistenJadwalScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-  },
+  screen: { flex: 1, backgroundColor: '#F6F3EC' },
   safeArea: {
     flex: 1,
   },
@@ -2171,6 +2290,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignSelf: 'center',
     gap: Spacing.two,
+    rowGap: Spacing.three,
   },
   shortcutTile: {
     position: 'relative',
@@ -2185,12 +2305,20 @@ const styles = StyleSheet.create({
     gap: Spacing.one,
     paddingVertical: Spacing.two,
     paddingHorizontal: Spacing.one,
-    borderRadius: 16,
+    borderRadius: 20,
     borderWidth: 1,
     shadowOffset: { width: 0, height: 5 },
     shadowOpacity: 0.12,
     shadowRadius: 10,
     elevation: 3,
+  },
+  quickIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#EEF2E6',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   topBigCapsule: {
     backgroundColor: '#354024',
@@ -2315,7 +2443,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   asymTabTextInactive: {
-    color: '#4C3D19',
+    color: '#242B18',
     fontWeight: '500',
   },
   feedbackToast: {
@@ -2384,14 +2512,31 @@ const styles = StyleSheet.create({
   tabContent: {
     gap: Spacing.three,
   },
-  filterSection: {
+  searchFilterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: Spacing.two,
+  },
+  searchBar: {
+    flex: 1,
+    minWidth: 0,
+  },
+  filterButton: {
+    minHeight: 44,
+    marginTop: 6,
+    paddingHorizontal: Spacing.two,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.one,
+    borderRadius: 14,
+    borderWidth: 1,
   },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: '#C8B995',
+    borderColor: '#E6E0D2',
     borderRadius: 16,
     paddingHorizontal: Spacing.three,
     paddingVertical: Platform.OS === 'ios' ? Spacing.two : Spacing.one,
@@ -2404,16 +2549,6 @@ const styles = StyleSheet.create({
   },
   searchClearButton: {
     paddingHorizontal: Spacing.one,
-    paddingVertical: Spacing.half,
-  },
-  filterChipsScroll: {
-    width: '100%',
-    flexGrow: 0,
-  },
-  filterChipsContainer: {
-    flexDirection: 'row',
-    flexWrap: 'nowrap',
-    gap: Spacing.one,
     paddingVertical: Spacing.half,
   },
   chip: {
@@ -2600,14 +2735,29 @@ const styles = StyleSheet.create({
   rekapStatPanel: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: Spacing.four,
-    borderRadius: 18,
-    borderWidth: 1.5,
+    paddingVertical: Spacing.three + 2,
+    paddingHorizontal: Spacing.two,
+    borderRadius: 22,
+    borderWidth: 1,
+    shadowColor: '#354024',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 3,
   },
   rekapStatPanelItem: {
     flex: 1,
     alignItems: 'center',
-    gap: Spacing.one,
+    gap: 4,
+  },
+  rekapStatIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#F6F3EC',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
   },
   rekapStatDivider: {
     width: 1,
@@ -2615,8 +2765,13 @@ const styles = StyleSheet.create({
     marginVertical: Spacing.two,
   },
   rekapStatNumber: {
-    fontSize: 26,
-    lineHeight: 32,
+    fontSize: 24,
+    lineHeight: 30,
+  },
+  rekapStatLabel: {
+    fontSize: 11,
+    color: '#6A6E5C',
+    textAlign: 'center',
   },
   rekapListHeading: {
     fontSize: 20,
@@ -2676,9 +2831,9 @@ const styles = StyleSheet.create({
   rekapTableCard: {
     borderRadius: 18,
     borderWidth: 1.5,
-    borderColor: '#C8B995',
+    borderColor: '#E6E0D2',
     overflow: 'hidden',
-    backgroundColor: '#F7F1E7',
+    backgroundColor: '#F6F3EC',
   },
   rekapTableRow: {
     flexDirection: 'row',
@@ -2897,67 +3052,120 @@ const styles = StyleSheet.create({
   },
   modalSheet: {
     maxHeight: '92%',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     paddingTop: Spacing.three,
     paddingHorizontal: Spacing.four,
   },
   modalHandle: {
-    width: 48,
-    height: 5,
-    borderRadius: 3,
+    width: 44,
+    height: 4,
+    borderRadius: 2,
   },
   modalHandlePressable: {
     width: 64,
-    height: 44,
+    height: 28,
     alignSelf: 'center',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: Spacing.three,
+    marginBottom: Spacing.one,
   },
   modalScrollContent: {
-    gap: Spacing.four,
-    paddingBottom: Spacing.five,
+    gap: Spacing.three,
+    paddingBottom: Spacing.four,
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: Spacing.two,
+  },
+  modalTitleText: {
+    fontSize: 20,
+    lineHeight: 26,
+    color: '#242B18',
+  },
+  modalHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  modalCloseCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#EDE5D4',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   modalTabBody: {
     gap: Spacing.three,
   },
   modalSectionCard: {
+    backgroundColor: '#EDE5D4',
+    borderColor: '#DDD2BC',
     borderWidth: 1,
-    borderRadius: 12,
-    padding: Spacing.three,
+    borderRadius: 20,
+    padding: Spacing.three + 2,
     gap: Spacing.two,
+    shadowColor: '#354024',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  modalSectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  modalSectionIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#F6F3EC',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   modalSectionHeading: {
     fontSize: 14,
-    marginBottom: 4,
+    color: '#242B18',
+  },
+  modalDetailList: {
+    gap: 2,
   },
   modalDetailRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: Spacing.one,
+    gap: Spacing.two,
+    paddingVertical: 8,
+  },
+  modalDetailRowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#DFD6C3',
+  },
+  modalDetailLabel: {
+    color: '#6A6E5C',
+    flex: 1,
+  },
+  modalDetailValue: {
+    color: '#242B18',
+    textAlign: 'right',
+    flexShrink: 1,
   },
   sessionControlCard: {
     borderWidth: 1,
-    borderRadius: 12,
-    padding: Spacing.four,
-    gap: Spacing.two,
+    borderRadius: 20,
+    padding: Spacing.three + 2,
+    gap: Spacing.two + 2,
   },
   primaryActionButton: {
-    marginTop: Spacing.one,
-    paddingVertical: Spacing.three,
+    marginTop: 2,
+    paddingVertical: 13,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 8,
-    borderWidth: 1,
+    borderRadius: 999,
   },
   modalRekapMetricHeader: {
     flexDirection: 'row',
@@ -2979,6 +3187,29 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: Spacing.four,
     gap: Spacing.three,
+  },
+  filterModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+  },
+  filterOptionList: {
+    gap: Spacing.two,
+  },
+  filterOption: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  filterOptionTrailing: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
   },
   confirmTitle: {
     fontSize: 20,

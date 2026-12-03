@@ -164,7 +164,7 @@ export default function AjukanIzinScreen() {
           <View
             style={[
               styles.formCard,
-              { backgroundColor: '#F7F1E7', borderColor: '#C8B995' },
+              { backgroundColor: '#F6F3EC', borderColor: '#E6E0D2' },
             ]}
           >
             <ThemedText type="smallBold">Pilih sesi</ThemedText>
@@ -302,7 +302,7 @@ export default function AjukanIzinScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
+  screen: { flex: 1, backgroundColor: '#F6F3EC' },
   safeArea: { flex: 1 },
   content: {
     width: '100%',

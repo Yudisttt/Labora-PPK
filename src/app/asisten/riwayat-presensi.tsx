@@ -24,7 +24,7 @@ const STATUS_LABEL: Record<AttendanceView, string> = { present: 'Hadir', izin: '
 export default function RiwayatPresensiScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { attendance, sessions, users, getSchedule } = useApp();
+  const { attendance, sessions, users, myLabGroups, labMembers, getSchedule } = useApp();
 
   const [detailSessionId, setDetailSessionId] = useState<string | null>(null);
   const [classParticipants, setClassParticipants] = useState<ClassParticipant[]>([]);
@@ -48,9 +48,25 @@ export default function RiwayatPresensiScreen() {
       const ended = session.status === 'closed'
         || (schedule ? getPracticumWindowState(schedule, now).phase === 'after' : false);
 
-      const enrolledIds = schedule?.classId
-        ? classParticipants.filter((item) => item.classId === schedule.classId).map((item) => item.userId)
-        : [];
+      const matchedLabGroupId = schedule?.labGroupId ?? (schedule ? myLabGroups.find((group) => {
+        const normalizedCourse = schedule.praktikum.trim().toLocaleLowerCase();
+        const normalizedKelas = schedule.kelas.trim().toLocaleLowerCase();
+        if (group.course.trim().toLocaleLowerCase() !== normalizedCourse) return false;
+        const targetName = `${group.name} (${group.className})`.trim().toLocaleLowerCase();
+        return (
+          normalizedKelas === targetName ||
+          normalizedKelas === group.className.trim().toLocaleLowerCase() ||
+          normalizedKelas === group.name.trim().toLocaleLowerCase()
+        );
+      })?.id : undefined);
+
+      const enrolledIds = matchedLabGroupId
+        ? labMembers
+            .filter((member) => member.labGroupId === matchedLabGroupId && member.role === 'praktikan')
+            .map((member) => member.userId)
+        : schedule?.classId
+          ? classParticipants.filter((item) => item.classId === schedule.classId).map((item) => item.userId)
+          : [];
       // Gabungkan peserta terdaftar + siapa pun yang punya catatan di sesi ini.
       const userIds = [...new Set([...enrolledIds, ...records.map((record) => record.userId)])];
 
@@ -77,7 +93,7 @@ export default function RiwayatPresensiScreen() {
         present: people.filter((item) => item.status === 'present'),
         counts: { present: count('present'), izin: count('izin'), sakit: count('sakit'), alpha: count('alpha'), pending: count('pending') },
       };
-    }), [attendance, classParticipants, getSchedule, now, sessions, users]);
+    }), [attendance, classParticipants, getSchedule, labMembers, myLabGroups, now, sessions, users]);
 
   const detail = detailSessionId
     ? (sessionHistory.find((item) => item.session.id === detailSessionId) ?? null)
@@ -231,7 +247,7 @@ export default function RiwayatPresensiScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
+  screen: { flex: 1, backgroundColor: '#F6F3EC' },
   content: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center', padding: Spacing.three, gap: Spacing.three },
   heading: { gap: Spacing.one },
   glassCard: {

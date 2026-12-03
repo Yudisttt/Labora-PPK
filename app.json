@@ -62,7 +62,8 @@
       ],
       "@react-native-firebase/app",
       "@react-native-firebase/messaging",
-      "react-native-notify-kit"
+      "react-native-notify-kit",
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,

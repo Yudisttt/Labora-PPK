@@ -19,13 +19,14 @@ import {
 } from 'firebase/firestore';
 
 import { getFirebaseDb } from '@/services/firebase';
-import type { Schedule, User } from '@/types';
+import type { LabGroup, Schedule, User } from '@/types';
 
 export type PracticumClass = {
   id: string;
   name: string;
   course: string;
   assistantId: string;
+  labGroupId?: string;
 };
 
 export type ClassParticipant = {
@@ -78,6 +79,7 @@ function parseClass(id: string, value: Record<string, unknown>) {
     name: value.name,
     course: value.course,
     assistantId: value.assistantId,
+    ...(typeof value.labGroupId === 'string' ? { labGroupId: value.labGroupId } : {}),
   } satisfies PracticumClass;
 }
 
@@ -124,6 +126,7 @@ function parseSchedule(id: string, value: Record<string, unknown>) {
           ? 'cancelled'
           : 'scheduled',
   };
+  if (typeof value.labGroupId === 'string') schedule.labGroupId = value.labGroupId;
   if (typeof value.seriesId === 'string') schedule.seriesId = value.seriesId;
   if (typeof value.seriesActive === 'boolean') schedule.seriesActive = value.seriesActive;
   if (typeof value.seriesIndex === 'number') schedule.seriesIndex = value.seriesIndex;
@@ -159,7 +162,7 @@ function parseUser(id: string, value: Record<string, unknown>) {
 
 function parseAssistant(id: string, value: Record<string, unknown>) {
   if (
-    value.role !== 'asisten' ||
+    (value.role !== 'asisten' && value.role !== 'aslab') ||
     typeof value.name !== 'string' ||
     typeof value.identityNumber !== 'string' ||
     typeof value.program !== 'string'
@@ -171,7 +174,7 @@ function parseAssistant(id: string, value: Record<string, unknown>) {
     id,
     name: value.name,
     email: typeof value.email === 'string' ? value.email : undefined,
-    role: 'asisten',
+    role: value.role,
     identityNumber: value.identityNumber,
     program: value.program,
   } satisfies User;
@@ -180,9 +183,11 @@ function parseAssistant(id: string, value: Record<string, unknown>) {
 export function listenClasses(
   onData: (classes: PracticumClass[]) => void,
   onError: (error: Error) => void,
+  assistantId?: string,
 ) {
+  const classesRef = collection(getFirebaseDb(), 'classes');
   return onSnapshot(
-    collection(getFirebaseDb(), 'classes'),
+    assistantId ? query(classesRef, where('assistantId', '==', assistantId)) : classesRef,
     (snapshot) => {
       const classes = snapshot.docs
         .map((item) => parseClass(item.id, item.data()))
@@ -235,7 +240,10 @@ export function listenAssistantProfiles(
   onError: (error: Error) => void,
 ) {
   return onSnapshot(
-    query(collection(getFirebaseDb(), 'users'), where('role', '==', 'asisten')),
+    query(
+      collection(getFirebaseDb(), 'users'),
+      where('role', 'in', ['asisten', 'aslab']),
+    ),
     (snapshot) => {
       const users = snapshot.docs.flatMap((item) => {
         const user = parseAssistant(item.id, item.data());
@@ -251,9 +259,11 @@ export function listenAssistantProfiles(
 export function listenSchedules(
   onData: (schedules: PracticumSchedule[]) => void,
   onError: (error: Error) => void,
+  assistantId?: string,
 ) {
+  const schedulesRef = collection(getFirebaseDb(), 'schedules');
   return onSnapshot(
-    collection(getFirebaseDb(), 'schedules'),
+    assistantId ? query(schedulesRef, where('assistantId', '==', assistantId)) : schedulesRef,
     (snapshot) => {
       onData(
         snapshot.docs
@@ -272,10 +282,94 @@ export function listenSchedulesForUser(
   userId: string,
   onData: (schedules: PracticumSchedule[]) => void,
   onError: (error: Error) => void,
+  identityNumber?: string,
 ) {
   const db = getFirebaseDb();
   let generation = 0;
+  let labGeneration = 0;
   let scheduleUnsubscribes: Unsubscribe[] = [];
+  let labScheduleUnsubscribes: Unsubscribe[] = [];
+  let participantSchedules: PracticumSchedule[] = [];
+  let labGroupSchedules: PracticumSchedule[] = [];
+  let labGroupIdsByUid: string[] = [];
+  let labGroupIdsByNim: string[] = [];
+
+  const emitMerged = () => {
+    const merged = [...new Map(
+      [...participantSchedules, ...labGroupSchedules].map((schedule) => [schedule.id, schedule]),
+    ).values()].sort((a, b) =>
+      `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`),
+    );
+    onData(merged);
+  };
+
+  const refreshLabGroupSubscriptions = () => {
+    labGeneration += 1;
+    const currentLabGeneration = labGeneration;
+    labScheduleUnsubscribes.forEach((unsubscribe) => unsubscribe());
+    labScheduleUnsubscribes = [];
+
+    const labGroupIds = [...new Set([...labGroupIdsByUid, ...labGroupIdsByNim])];
+
+    if (labGroupIds.length === 0) {
+      labGroupSchedules = [];
+      emitMerged();
+      return;
+    }
+
+    const groups = chunkItems(labGroupIds, 30);
+    const schedulesByGroup = new Map<number, PracticumSchedule[]>();
+
+    labScheduleUnsubscribes = groups.map((group, groupIndex) =>
+      onSnapshot(
+        query(collection(db, 'schedules'), where('labGroupId', 'in', group)),
+        (scheduleSnapshot) => {
+          if (currentLabGeneration !== labGeneration) return;
+
+          schedulesByGroup.set(
+            groupIndex,
+            scheduleSnapshot.docs
+              .map((item) => parseSchedule(item.id, item.data()))
+              .filter((item): item is PracticumSchedule => item !== null),
+          );
+
+          if (schedulesByGroup.size === groups.length) {
+            labGroupSchedules = [...schedulesByGroup.values()].flat();
+            emitMerged();
+          }
+        },
+        () => {
+        },
+      ),
+    );
+  };
+
+  const extractLabGroupIds = (docs: { data: () => Record<string, unknown> }[]) =>
+    docs
+      .map((item) => item.data())
+      .filter((data) => data.role !== 'asprak' && typeof data.labGroupId === 'string')
+      .map((data) => data.labGroupId as string);
+
+  const labMembersUnsubscribe = onSnapshot(
+    query(collection(db, 'labMembers'), where('userId', '==', userId)),
+    (snapshot) => {
+      labGroupIdsByUid = extractLabGroupIds(snapshot.docs);
+      refreshLabGroupSubscriptions();
+    },
+    () => {},
+  );
+
+  const trimmedNim = identityNumber?.trim();
+  const labMembersNimUnsubscribe = trimmedNim
+    ? onSnapshot(
+        query(collection(db, 'labMembers'), where('identityNumber', '==', trimmedNim)),
+        (snapshot) => {
+          labGroupIdsByNim = extractLabGroupIds(snapshot.docs);
+          refreshLabGroupSubscriptions();
+        },
+        () => {},
+      )
+    : () => {};
 
   const participantUnsubscribe = onSnapshot(
     query(collection(db, 'participants'), where('userId', '==', userId)),
@@ -299,7 +393,8 @@ export function listenSchedulesForUser(
       const classIds = [...new Set(participantRows.map((item) => item.classId))];
 
       if (classIds.length === 0) {
-        onData([]);
+        participantSchedules = [];
+        emitMerged();
         return;
       }
 
@@ -309,19 +404,26 @@ export function listenSchedulesForUser(
       }))).then((classSnapshots) => {
         if (currentGeneration !== generation) return;
 
-        const courseByClassId = new Map(classSnapshots.map(({ classId, snapshot }) => [
-          classId,
-          snapshot.exists() && typeof snapshot.data().course === 'string'
-            ? snapshot.data().course.trim().toLocaleLowerCase()
-            : classId,
-        ]));
-        const selectedCourseIds = new Set<string>();
+        const courseAndLabByClassId = new Map(classSnapshots.map(({ classId, snapshot }) => {
+          const data = snapshot.exists() ? snapshot.data() : undefined;
+          const course = data && typeof data.course === 'string'
+            ? data.course.trim().toLocaleLowerCase()
+            : classId;
+          const labGroupId = data && typeof data.labGroupId === 'string' ? data.labGroupId : null;
+          return [classId, { course, labGroupId }] as const;
+        }));
+        const selectedCourseToLab = new Map<string, string | null>();
         const uniqueCourseClassIds = participantRows
           .filter(({ classId }) => {
-            const courseId = courseByClassId.get(classId) ?? classId;
-            if (selectedCourseIds.has(courseId)) return false;
-            selectedCourseIds.add(courseId);
-            return true;
+            const info = courseAndLabByClassId.get(classId);
+            const courseId = info?.course ?? classId;
+            const labGroupId = info?.labGroupId ?? null;
+            if (!selectedCourseToLab.has(courseId)) {
+              selectedCourseToLab.set(courseId, labGroupId);
+              return true;
+            }
+            const existingLabGroupId = selectedCourseToLab.get(courseId);
+            return labGroupId !== null && existingLabGroupId === labGroupId;
           })
           .map(({ classId }) => classId);
 
@@ -351,15 +453,8 @@ export function listenSchedulesForUser(
             );
 
             if (schedulesByGroup.size === groups.length) {
-              const schedules = [...new Map(
-                [...schedulesByGroup.values()]
-                  .flat()
-                  .map((schedule) => [schedule.id, schedule]),
-              ).values()].sort((a, b) =>
-                `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`),
-              );
-
-              onData(schedules);
+              participantSchedules = [...schedulesByGroup.values()].flat();
+              emitMerged();
             }
           },
           onError,
@@ -376,8 +471,12 @@ export function listenSchedulesForUser(
 
   return () => {
     generation += 1;
+    labGeneration += 1;
+    labMembersUnsubscribe();
+    labMembersNimUnsubscribe();
     participantUnsubscribe();
     scheduleUnsubscribes.forEach((unsubscribe) => unsubscribe());
+    labScheduleUnsubscribes.forEach((unsubscribe) => unsubscribe());
   };
 }
 
@@ -387,6 +486,115 @@ export async function createClass(input: ClassInput) {
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+}
+
+export async function syncLabGroupToAssistantClass(
+  group: LabGroup,
+  assistantId: string,
+  praktikan: { userId: string; name: string }[],
+): Promise<{ addedCount: number; errors: string[] }> {
+  const db = getFirebaseDb();
+  const targetName = `${group.name} (${group.className})`;
+  const normalize = (value: string) =>
+    value.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+  const existingClasses = await getDocs(
+    query(collection(db, 'classes'), where('assistantId', '==', assistantId)),
+  );
+  const existingClass = existingClasses.docs.find((item) => {
+    const data = item.data();
+    if (data.labGroupId === group.id) return true;
+
+    return (
+      typeof data.course === 'string' &&
+      typeof data.name === 'string' &&
+      normalize(data.course) === normalize(group.course) &&
+      [targetName, group.name].some((name) => normalize(data.name) === normalize(name))
+    );
+  });
+
+  const classId = existingClass?.id ?? `labGroup_${group.id}_${assistantId}`;
+  const classReference = doc(db, 'classes', classId);
+  const classData = {
+    name: targetName,
+    course: group.course,
+    assistantId,
+    labGroupId: group.id,
+  };
+
+  if (existingClass) {
+    await updateDoc(classReference, classData);
+  } else {
+    const deterministicClass = await getDoc(classReference);
+    if (deterministicClass.exists()) {
+      await updateDoc(classReference, classData);
+    } else {
+      await setDoc(classReference, {
+        ...classData,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  }
+
+  const enrolledSnapshot = await getDocs(
+    query(collection(db, 'participants'), where('classId', '==', classId)),
+  );
+  const enrolledUserIds = new Set(
+    enrolledSnapshot.docs
+      .map((item) => item.data().userId)
+      .filter((userId): userId is string => typeof userId === 'string'),
+  );
+  const uniquePraktikan = [
+    ...new Map(praktikan.map((member) => [member.userId, member])).values(),
+  ];
+  const desiredUserIds = new Set(uniquePraktikan.map((member) => member.userId));
+  const staleDocs = enrolledSnapshot.docs.filter((item) => {
+    const userId = item.data().userId;
+    return typeof userId === 'string' && !desiredUserIds.has(userId);
+  });
+  if (staleDocs.length > 0) {
+    await deleteDocumentRefs(db, staleDocs.map((item) => item.ref));
+    staleDocs.forEach((item) => {
+      const userId = item.data().userId;
+      if (typeof userId === 'string') enrolledUserIds.delete(userId);
+    });
+  }
+
+  const errors: string[] = [];
+  let addedCount = 0;
+
+  for (const member of uniquePraktikan) {
+    if (enrolledUserIds.has(member.userId)) continue;
+
+    try {
+      await addParticipant(classId, member.userId);
+      enrolledUserIds.add(member.userId);
+      addedCount += 1;
+    } catch (error) {
+      errors.push(
+        `${member.name}: ${
+          error instanceof Error ? error.message : 'Gagal menambahkan peserta.'
+        }`,
+      );
+    }
+  }
+
+  // Pastikan jadwal lama pada kelas ini juga memiliki labGroupId agar sinkron ke Aslab & Praktikan.
+  const classSchedulesSnapshot = await getDocs(
+    query(collection(db, 'schedules'), where('classId', '==', classId)),
+  );
+  const schedulesToBackfill = classSchedulesSnapshot.docs.filter(
+    (item) => item.data().labGroupId !== group.id,
+  );
+  for (const groupDocs of chunkItems(schedulesToBackfill, 400)) {
+    const batch = writeBatch(db);
+    groupDocs.forEach((item) => {
+      batch.update(item.ref, { labGroupId: group.id });
+    });
+    await batch.commit();
+  }
+
+  return { addedCount, errors };
 }
 
 export async function createClassWithSchedule(
@@ -458,12 +666,23 @@ export async function deleteClass(id: string) {
 }
 
 export async function createSchedule(input: ScheduleInput) {
-  return addDoc(collection(getFirebaseDb(), 'schedules'), {
+  const db = getFirebaseDb();
+  const scheduleRef = doc(collection(db, 'schedules'));
+  const batch = writeBatch(db);
+  batch.set(scheduleRef, {
     ...input,
     status: 'scheduled',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  batch.set(doc(db, 'sessions', `session_${scheduleRef.id}`), {
+    scheduleId: scheduleRef.id,
+    status: 'scheduled',
+    openedAt: null,
+    closedAt: null,
+  });
+  await batch.commit();
+  return scheduleRef;
 }
 
 export async function createWeeklyScheduleSeries(
@@ -610,6 +829,12 @@ export async function rescheduleMeeting(
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+  batch.set(doc(db, 'sessions', `session_${replacementRef.id}`), {
+    scheduleId: replacementRef.id,
+    status: 'scheduled',
+    openedAt: null,
+    closedAt: null,
+  });
 
   await batch.commit();
   return replacementRef.id;
@@ -633,6 +858,8 @@ export async function addParticipant(classId: string, userId: string) {
   }
 
   const targetCourse = targetClass.data().course.trim().toLocaleLowerCase();
+  const targetLabGroupId =
+    typeof targetClass.data().labGroupId === 'string' ? targetClass.data().labGroupId : null;
   const otherClassIds = [...new Set(enrollments.docs
     .map((item) => item.data().classId)
     .filter((enrolledClassId): enrolledClassId is string =>
@@ -641,10 +868,14 @@ export async function addParticipant(classId: string, userId: string) {
   const otherClasses = await Promise.all(otherClassIds.map((otherClassId) =>
     getDoc(doc(db, 'classes', otherClassId)),
   ));
-  const alreadyEnrolledInSameCourse = otherClasses.some((item) =>
-    item.exists() && typeof item.data().course === 'string' &&
-    item.data().course.trim().toLocaleLowerCase() === targetCourse,
-  );
+  const alreadyEnrolledInSameCourse = otherClasses.some((item) => {
+    if (!item.exists() || typeof item.data().course !== 'string') return false;
+    if (item.data().course.trim().toLocaleLowerCase() !== targetCourse) return false;
+    const otherLabGroupId =
+      typeof item.data().labGroupId === 'string' ? item.data().labGroupId : null;
+    if (targetLabGroupId && otherLabGroupId === targetLabGroupId) return false;
+    return true;
+  });
 
   if (alreadyEnrolledInSameCourse) {
     throw new Error('Praktikan sudah terdaftar di kelas lain untuk praktikum ini. Hapus pendaftaran sebelumnya terlebih dahulu.');

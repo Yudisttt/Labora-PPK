@@ -10,11 +10,17 @@ import {
 } from 'react';
 import type { Unsubscribe } from 'firebase/firestore';
 
+import { subscribeLabGroups } from '@/services/lab-groups';
+import {
+  subscribeLabMembers,
+  subscribeLabMembersForUser,
+} from '@/services/lab-members';
 import {
   listenAssistantProfiles,
   listenPraktikanProfiles,
   listenSchedules,
   listenSchedulesForUser,
+  syncLabGroupToAssistantClass,
 } from '@/services/practicum-data';
 import {
   subscribeToAllAttendance,
@@ -29,6 +35,8 @@ import type {
   AttendanceRecord,
   CheckInLocation,
   CheckInResult,
+  LabGroup,
+  LabMember,
   Schedule,
   Session,
   User,
@@ -39,6 +47,9 @@ type AppContextValue = {
   schedules: Schedule[];
   sessions: Session[];
   attendance: AttendanceRecord[];
+  myLabGroups: LabGroup[];
+  myLabMemberships: LabMember[];
+  labMembers: LabMember[];
   attendanceError: string | null;
   dataSyncError: string | null;
   retryDataSync: () => void;
@@ -64,6 +75,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
+  const [labGroups, setLabGroups] = useState<LabGroup[]>([]);
+  const [labMembers, setLabMembers] = useState<LabMember[]>([]);
+  const [myLabMemberships, setMyLabMemberships] = useState<LabMember[]>([]);
   const [attendanceError, setAttendanceError] = useState<{
     userId: string;
     message: string;
@@ -77,6 +91,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const dataOwnerUserId = useRef<string | null>(null);
   const profileOwnerUserId = useRef<string | null>(null);
   const attendanceRef = useRef<AttendanceRecord[]>([]);
+  const labSyncAttempts = useRef(new Map<string, string>());
+  const labSyncInFlight = useRef(new Set<string>());
+  const [labSyncRevision, setLabSyncRevision] = useState(0);
 
   useEffect(() => {
     if (!currentUser) {
@@ -87,6 +104,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
 
     const user = currentUser;
+    const isStaff = user.role !== 'praktikan';
     let active = true;
     const subscriptions: Unsubscribe[] = [];
     const sameOwnerAtStart = dataOwnerUserId.current === user.id;
@@ -99,6 +117,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!active) return;
       const code = 'code' in error ? String(error.code) : '';
       const text = error.message.toLowerCase();
+      if (code.includes('permission-denied')) {
+        setDataSyncError({
+          userId: user.id,
+          message:
+            'Akses Firestore ditolak (permission-denied). Pastikan firestore.rules terbaru sudah dipublikasikan di Firebase Console.',
+        });
+        return;
+      }
       const networkFailure = [
         'unavailable', 'network-request-failed', 'deadline-exceeded', 'webchannel-closed', 'network', 'offline',
       ].some((value) => code.includes(value) || text.includes(value));
@@ -137,7 +163,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       if (!receivedInitialSchedules) {
         receivedInitialSchedules = true;
-        if (user.role !== 'asisten' || profileOwnerUserId.current !== user.id) {
+        if (!isStaff || profileOwnerUserId.current !== user.id) {
           setUsers([user]);
         }
       }
@@ -158,7 +184,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, handleError),
 
-  user.role === 'asisten'
+  user.role === 'aslab'
+    ? () => {}
+    : user.role === 'asisten'
     ? subscribeToAllAttendance((nextAttendance) => {
         if (active) {
           clearConnectionError();
@@ -180,12 +208,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
       }, handleAttendanceError),
 
-  user.role === 'asisten'
+  user.role !== 'praktikan'
     ? listenSchedules(receiveSchedules, handleError)
-    : listenSchedulesForUser(user.id, receiveSchedules, handleError),
+    : listenSchedulesForUser(user.id, receiveSchedules, handleError, user.identityNumber),
 );
 
-      if (user.role === 'asisten') {
+      if (isStaff) {
         let praktikanProfiles: User[] = [];
         let assistantProfiles: User[] = [];
         const updateProfiles = () => {
@@ -212,6 +240,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
           }, handleError),
         );
       }
+
+      subscriptions.push(
+        subscribeLabGroups((groups) => {
+          if (active) setLabGroups(groups);
+        }, handleError),
+        subscribeLabMembersForUser(
+          user.id,
+          (members) => {
+            if (active) setMyLabMemberships(members);
+          },
+          handleError,
+          user.identityNumber,
+        ),
+      );
+
+      if (isStaff) {
+        subscriptions.push(
+          subscribeLabMembers((members) => {
+            if (active) setLabMembers(members);
+          }, handleError),
+        );
+      }
     } catch (subscriptionError) {
       handleError(
         subscriptionError instanceof Error
@@ -226,6 +276,111 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [currentUser, subscriptionRetryKey]);
 
+  useEffect(() => {
+    if (!currentUser || currentUser.role !== 'asisten') return;
+
+    const assignedLabGroupIds = new Set(
+      myLabMemberships
+        .filter(
+          (member) =>
+            member.userId === currentUser.id && member.role === 'asprak',
+        )
+        .map((member) => member.labGroupId),
+    );
+
+    labGroups
+      .filter((group) => assignedLabGroupIds.has(group.id))
+      .forEach((group) => {
+        const groupMembers = labMembers.filter(
+          (member) =>
+            member.labGroupId === group.id && member.role === 'praktikan',
+        );
+        const praktikanUsersById = new Map(
+          users
+            .filter((profile) => profile.role === 'praktikan')
+            .map((profile) => [profile.id, profile]),
+        );
+        const praktikanMap = new Map<string, { userId: string; name: string }>();
+        groupMembers.forEach((member) => {
+          const directProfile = praktikanUsersById.get(member.userId);
+          if (directProfile) {
+            praktikanMap.set(directProfile.id, {
+              userId: directProfile.id,
+              name: directProfile.name,
+            });
+          }
+          const memberNim = member.identityNumber.trim().toLocaleUpperCase();
+          if (memberNim) {
+            praktikanUsersById.forEach((profile) => {
+              if (profile.identityNumber.trim().toLocaleUpperCase() === memberNim) {
+                praktikanMap.set(profile.id, { userId: profile.id, name: profile.name });
+              }
+            });
+          }
+        });
+        const praktikan = [...praktikanMap.values()];
+        const rosterSignature = praktikan
+          .map((member) => member.userId)
+          .sort()
+          .join(',');
+        const signature = [
+          group.course,
+          group.className,
+          group.name,
+          rosterSignature,
+        ].join('|');
+        const syncKey = `${currentUser.id}:${group.id}`;
+
+        if (
+          labSyncAttempts.current.get(syncKey) === signature ||
+          labSyncInFlight.current.has(syncKey)
+        ) {
+          return;
+        }
+
+        labSyncAttempts.current.set(syncKey, signature);
+        labSyncInFlight.current.add(syncKey);
+
+        void syncLabGroupToAssistantClass(group, currentUser.id, praktikan)
+          .then(({ errors }) => {
+            if (errors.length > 0) {
+              setDataSyncError({
+                userId: currentUser.id,
+                message: `Sinkronisasi lab ${group.name} belum lengkap: ${errors.slice(0, 3).join(' ')}`,
+              });
+            } else {
+              setDataSyncError((current) =>
+                current?.userId === currentUser.id &&
+                (current.message.startsWith(`Sinkronisasi lab ${group.name}`) ||
+                  current.message.startsWith(`Gagal menyinkronkan lab ${group.name}`))
+                  ? null
+                  : current,
+              );
+            }
+          })
+          .catch((error: unknown) => {
+            setDataSyncError({
+              userId: currentUser.id,
+              message: `Gagal menyinkronkan lab ${group.name}: ${
+                error instanceof Error ? error.message : 'Kesalahan tidak diketahui.'
+              }`,
+            });
+          })
+          .finally(() => {
+            labSyncInFlight.current.delete(syncKey);
+            setLabSyncRevision((revision) => revision + 1);
+          });
+      });
+  }, [
+    currentUser,
+    labGroups,
+    labMembers,
+    labSyncRevision,
+    myLabMemberships,
+    subscriptionRetryKey,
+    users,
+  ]);
+
   const currentUserDataIsLoaded =
     currentUser !== null && dataOwner === currentUser;
   const visibleUsers = useMemo(
@@ -238,9 +393,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const visibleSchedules = useMemo(
     () =>
       currentUserDataIsLoaded
-        ? schedules.filter((schedule) => schedule.status !== 'cancelled')
+        ? schedules.filter((schedule) =>
+            schedule.status !== 'cancelled' &&
+            (currentUser.role !== 'asisten' || schedule.assistantId === currentUser.id),
+          )
         : [],
-    [currentUserDataIsLoaded, schedules],
+    [currentUser, currentUserDataIsLoaded, schedules],
   );
   const visibleSessions = useMemo(() => {
     if (!currentUserDataIsLoaded) return [];
@@ -252,6 +410,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => (currentUserDataIsLoaded ? attendance : []),
     [attendance, currentUserDataIsLoaded],
   );
+  const visibleLabMembers = useMemo(
+    () => (currentUser && currentUser.role !== 'praktikan' ? labMembers : []),
+    [currentUser, labMembers],
+  );
+  const visibleMyLabMemberships = useMemo(
+    () => {
+      if (!currentUser) return [];
+      const userNim = currentUser.identityNumber.trim().toLocaleUpperCase();
+      return myLabMemberships.filter(
+        (member) =>
+          member.userId === currentUser.id ||
+          (userNim.length > 0 &&
+            member.identityNumber.trim().toLocaleUpperCase() === userNim),
+      );
+    },
+    [currentUser, myLabMemberships],
+  );
+  const visibleMyLabGroups = useMemo(() => {
+    const groupIds = new Set(
+      visibleMyLabMemberships.map((member) => member.labGroupId),
+    );
+    return labGroups
+      .filter((group) => groupIds.has(group.id))
+      .sort((a, b) =>
+        `${a.course} ${a.className} ${a.name}`.localeCompare(
+          `${b.course} ${b.className} ${b.name}`,
+        ),
+      );
+  }, [labGroups, visibleMyLabMemberships]);
 
   const openSession = useCallback(async (sessionId: string) => {
     await writeOpenSession(sessionId);
@@ -261,6 +448,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await writeCloseSession(sessionId);
   }, []);
   const retryDataSync = useCallback(() => {
+    labSyncAttempts.current.clear();
     setDataSyncError(null);
     setSubscriptionRetryKey((key) => key + 1);
   }, []);
@@ -291,6 +479,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       schedules: visibleSchedules,
       sessions: visibleSessions,
       attendance: visibleAttendance,
+      myLabGroups: visibleMyLabGroups,
+      myLabMemberships: visibleMyLabMemberships,
+      labMembers: visibleLabMembers,
       attendanceError:
         attendanceError && attendanceError.userId === currentUser?.id
           ? attendanceError.message
@@ -362,6 +553,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     openSession,
     retryDataSync,
     visibleAttendance,
+    visibleMyLabGroups,
+    visibleMyLabMemberships,
+    visibleLabMembers,
     visibleSchedules,
     visibleSessions,
     visibleUsers,

@@ -17,6 +17,7 @@ import {
   DashboardTabs,
 } from '@/components/dashboard-ui';
 import { PaginatedCards } from '@/components/paginated-cards';
+import { StyledSearchBar } from '@/components/styled-search-bar';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
@@ -37,14 +38,16 @@ import {
   listenSchedules,
   removeParticipant,
   rescheduleMeeting,
+  syncLabGroupToAssistantClass,
   updateClass,
   updateSchedule,
   type ClassParticipant,
   type PracticumClass,
   type PracticumSchedule,
 } from '@/services/practicum-data';
+import { useApp } from '@/state/app-context';
 import { useAuth } from '@/state/auth-context';
-import type { Laboratory, User } from '@/types';
+import type { LabGroup, Laboratory, User } from '@/types';
 import { formatDate } from '@/utils/format';
 import {
   hasPracticumTimeConflict,
@@ -107,6 +110,7 @@ const MONTH_NAMES = [
 export default function ManagePracticumDataScreen() {
   const theme = useTheme();
   const { currentUser } = useAuth();
+  const { myLabGroups, myLabMemberships, labMembers } = useApp();
   const [activeTab, setActiveTab] = useState<DataTab>('labs');
   const [classes, setClasses] = useState<PracticumClass[]>([]);
   const [participants, setParticipants] = useState<ClassParticipant[]>([]);
@@ -167,13 +171,70 @@ export default function ManagePracticumDataScreen() {
     ? selectedUserId
     : users[0]?.id ?? '';
   const activeUser = users.find((item) => item.id === activeUserId);
+  const asprakLabGroupIds = useMemo(
+    () =>
+      new Set(
+        myLabMemberships
+          .filter((member) => member.role === 'asprak')
+          .map((member) => member.labGroupId),
+      ),
+    [myLabMemberships],
+  );
+  const assignedLabGroups = useMemo(
+    () => myLabGroups.filter((group) => asprakLabGroupIds.has(group.id)),
+    [asprakLabGroupIds, myLabGroups],
+  );
   const participantDetailClass = participantDetailClassId
     ? (classes.find((item) => item.id === participantDetailClassId) ?? null)
     : null;
+  function resolveLabGroupId(practicumClass: PracticumClass): string | undefined {
+    if (practicumClass.labGroupId) return practicumClass.labGroupId;
+    const normalizedCourse = practicumClass.course.trim().toLocaleLowerCase();
+    const normalizedName = practicumClass.name.trim().toLocaleLowerCase();
+    return assignedLabGroups.find((group) => {
+      if (group.course.trim().toLocaleLowerCase() !== normalizedCourse) return false;
+      const targetName = `${group.name} (${group.className})`.trim().toLocaleLowerCase();
+      return (
+        normalizedName === targetName ||
+        normalizedName === group.name.trim().toLocaleLowerCase()
+      );
+    })?.id;
+  }
+  function getClassParticipantRows(practicumClass: PracticumClass) {
+    const labGroupId = resolveLabGroupId(practicumClass);
+    if (labGroupId) {
+      return labMembers
+        .filter(
+          (member) =>
+            member.labGroupId === labGroupId && member.role === 'praktikan',
+        )
+        .map((member) => {
+          const user = users.find((item) => item.id === member.userId);
+          return {
+            id: member.id,
+            userId: member.userId,
+            name: user?.name ?? member.name,
+            identityNumber: user?.identityNumber ?? member.identityNumber,
+          };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name));
+    }
+
+    return participants
+      .filter((participant) => participant.classId === practicumClass.id)
+      .map((participant) => {
+        const user = users.find((item) => item.id === participant.userId);
+        return {
+          id: participant.id,
+          userId: participant.userId,
+          name: user?.name ?? 'Praktikan tidak ditemukan',
+          identityNumber: user?.identityNumber ?? participant.userId,
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
   const participantDetailParticipants = participantDetailClass
-    ? participants.filter(
-        (participant) => participant.classId === participantDetailClass.id,
-      )
+    ? getClassParticipantRows(participantDetailClass)
     : [];
   const labGroups = useMemo(() => {
     const groups = new Map<
@@ -287,11 +348,10 @@ export default function ManagePracticumDataScreen() {
           markLoaded('laboratories');
         }, (error) => handleError('laboratories', error)),
         listenClasses((value) => {
-          setClasses(
-            value.filter((practicumClass) => practicumClass.assistantId === currentUser.id),
-          );
+          setClasses(value);
           markLoaded('classes');
-        }, (error) => handleError('classes', error)),
+        }, (error) => handleError('classes', error), currentUser.id),
+        }, handleError, currentUser.id),
         listenParticipants((value) => {
           setParticipants(value);
           markLoaded('participants');
@@ -302,10 +362,9 @@ export default function ManagePracticumDataScreen() {
         }, (error) => handleError('praktikan profiles', error)),
         listenSchedules((value) => {
           setAllSchedules(value);
-          setSchedules(
-            value.filter((schedule) => schedule.assistantId === currentUser.id),
-          );
+          setSchedules(value);
           markLoaded('schedules');
+        }, (error) => handleError('schedules', error), currentUser.id),
         }, (error) => handleError('schedules', error)),
       );
     } catch (subscriptionError) {
@@ -502,8 +561,10 @@ export default function ManagePracticumDataScreen() {
       return;
     }
 
+    const labGroupId = resolveLabGroupId(selectedClass);
     const input = {
       classId: selectedClass.id,
+      ...(labGroupId ? { labGroupId } : {}),
       praktikum: selectedClass.course,
       kelas: selectedClass.name,
       ruang: scheduleRoom.trim(),
@@ -887,12 +948,55 @@ export default function ManagePracticumDataScreen() {
     );
   }
 
+  async function handleSyncAslabGroup(group: LabGroup) {
+    if (!currentUser || busy) return;
+
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+
+    try {
+      const targetName = `${group.name} (${group.className})`;
+      const groupPraktikan = labMembers.filter(
+        (member) =>
+          member.labGroupId === group.id && member.role === 'praktikan',
+      );
+      const { addedCount, errors: syncErrors } =
+        await syncLabGroupToAssistantClass(
+          group,
+          currentUser.id,
+          groupPraktikan.map((member) => ({
+            userId: member.userId,
+            name: member.name,
+          })),
+        );
+
+      setNotice(
+        addedCount > 0
+          ? `Lab ${targetName} · ${group.course} disinkronkan (${addedCount} praktikan ditambahkan).`
+          : `Lab ${targetName} · ${group.course} sudah siap dipakai di tab Jadwal.`,
+      );
+      if (syncErrors.length > 0) {
+        setError(
+          `Sebagian praktikan belum tersinkron:\n${syncErrors.slice(0, 5).join('\n')}`,
+        );
+      }
+    } catch (syncError) {
+      setError(
+        syncError instanceof Error
+          ? syncError.message
+          : 'Gagal menyinkronkan lab dari Aslab.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function renderClasses() {
     return (
       <View style={styles.section}>
-        {renderClassForm()}
         {classes.length === 0 ? (
-          <EmptyState text="Belum ada Lab dan praktikum. Tambahkan keduanya untuk mulai mengelola peserta dan jadwal." />
+          <EmptyState text="Belum ada Lab dan praktikum yang ditugaskan oleh Aslab." />
         ) : (
           <PaginatedCards items={labGroups} keyExtractor={(lab) => lab.name.trim().toLocaleLowerCase()} pageSize={4} renderItem={(lab) => (
             <ThemedView
@@ -916,29 +1020,10 @@ export default function ManagePracticumDataScreen() {
                   ]}>
                   <ThemedText type="smallBold">{practicumClass.course}</ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
-                    {participants.filter((item) => item.classId === practicumClass.id).length}{' '}
+                    {getClassParticipantRows(practicumClass).length}{' '}
                     peserta · {schedules.filter((item) => item.classId === practicumClass.id).length}{' '}
                     jadwal
                   </ThemedText>
-                  <View style={styles.buttonRow}>
-                    <ActionButton
-                      label="Ubah"
-                      onPress={() => beginEditClass(practicumClass)}
-                      disabled={busy || Boolean(editingScheduleId)}
-                    />
-                    <ActionButton
-                      label="Hapus praktikum"
-                      onPress={() =>
-                        setDeleteTarget({
-                          type: 'class',
-                          id: practicumClass.id,
-                          label: `${lab.name} · ${practicumClass.course}`,
-                        })
-                      }
-                      disabled={busy || Boolean(editingScheduleId)}
-                      danger
-                    />
-                  </View>
                 </View>
               )} />
             </ThemedView>
@@ -976,109 +1061,10 @@ export default function ManagePracticumDataScreen() {
   function renderParticipants() {
     return (
       <View style={styles.section}>
-        <ThemedView
-          type="backgroundElement"
-          style={[
-            styles.formCard,
-            {
-              backgroundColor: theme.glassCard,
-              borderColor: theme.glassBorder,
-            },
-          ]}>
-          <ThemedText type="smallBold">Tambahkan peserta ke praktikum</ThemedText>
-          {classes.length === 0 ? (
-            <ThemedText type="small" themeColor="textSecondary">
-              Tambahkan Lab dan praktikum terlebih dahulu.
-            </ThemedText>
-          ) : (
-            <>
-              <View style={styles.inputGroup}>
-                <ThemedText type="smallBold" style={styles.inputLabel}>
-                  Pilih praktikum
-                </ThemedText>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{
-                    expanded: participantOfferingDropdownOpen,
-                  }}
-                  onPress={() => setParticipantOfferingDropdownOpen(true)}
-                  style={[
-                    styles.inputContainer,
-                    styles.timeDropdownField,
-                    {
-                      backgroundColor: theme.glassInput,
-                      borderColor: theme.glassBorder,
-                    },
-                  ]}>
-                  <ThemedText type="small">
-                    {activeClass
-                      ? `${activeClass.course} · ${activeClass.name}`
-                      : 'Pilih praktikum'}
-                  </ThemedText>
-                  <ThemedText type="smallBold" style={{ color: theme.primary }}>
-                    {participantOfferingDropdownOpen ? '▲' : '▼'}
-                  </ThemedText>
-                </Pressable>
-              </View>
-
-              <View style={styles.inputGroup}>
-                <ThemedText type="smallBold" style={styles.inputLabel}>
-                  Pilih praktikan
-                </ThemedText>
-                {users.length === 0 ? (
-                  <ThemedText type="small" themeColor="textSecondary">
-                    Belum ada akun praktikan terdaftar.
-                  </ThemedText>
-                ) : (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{
-                      expanded: participantUserDropdownOpen,
-                    }}
-                    onPress={() => setParticipantUserDropdownOpen(true)}
-                    style={[
-                      styles.inputContainer,
-                      styles.timeDropdownField,
-                      {
-                        backgroundColor: theme.glassInput,
-                        borderColor: theme.glassBorder,
-                      },
-                    ]}>
-                    <ThemedText
-                      type="small"
-                      style={{
-                        color: activeUser
-                          ? theme.text
-                          : theme.textSecondary,
-                      }}>
-                      {activeUser
-                        ? `${activeUser.name} · ${activeUser.identityNumber}`
-                        : 'Pilih praktikan'}
-                    </ThemedText>
-                    <ThemedText
-                      type="smallBold"
-                      style={{ color: theme.primary }}>
-                      {participantUserDropdownOpen ? '▲' : '▼'}
-                    </ThemedText>
-                  </Pressable>
-                )}
-              </View>
-              <ActionButton
-                label="Tambahkan peserta"
-                onPress={assignParticipant}
-                disabled={
-                  busy ||
-                  !activeClassId ||
-                  !activeUserId ||
-                  enrolledInSameCourseUserIds.has(activeUserId)
-                }
-                primary
-              />
-            </>
-          )}
-        </ThemedView>
-
-        <PaginatedCards items={labGroups} keyExtractor={(lab) => `participants-${lab.name.trim().toLocaleLowerCase()}`} pageSize={4} renderItem={(lab) => (
+        {classes.length === 0 ? (
+          <EmptyState text="Belum ada Lab dan praktikum yang ditugaskan oleh Aslab." />
+        ) : (
+          <PaginatedCards items={labGroups} keyExtractor={(lab) => `participants-${lab.name.trim().toLocaleLowerCase()}`} pageSize={4} renderItem={(lab) => (
             <ThemedView
               type="backgroundElement"
               style={[
@@ -1090,9 +1076,7 @@ export default function ManagePracticumDataScreen() {
               ]}>
               <ThemedText type="smallBold">{lab.name}</ThemedText>
               <PaginatedCards items={lab.offerings} keyExtractor={(practicumClass) => practicumClass.id} pageSize={4} renderItem={(practicumClass) => {
-                const classParticipants = participants.filter(
-                  (participant) => participant.classId === practicumClass.id,
-                );
+                const classParticipants = getClassParticipantRows(practicumClass);
                 return (
                   <View
                     style={[
@@ -1140,7 +1124,8 @@ export default function ManagePracticumDataScreen() {
                 );
               }} />
             </ThemedView>
-        )} />
+          )} />
+        )}
       </View>
     );
   }
@@ -1359,32 +1344,11 @@ export default function ManagePracticumDataScreen() {
             <>
           <ThemedText type="smallBold">Daftar pertemuan</ThemedText>
 
-          <View
-            style={[
-              styles.searchBar,
-              {
-                backgroundColor: theme.glassInput,
-                borderColor: theme.glassBorder,
-              },
-            ]}>
-            <TextInput
-              value={meetingQuery}
-              onChangeText={setMeetingQuery}
-              placeholder="Cari nama praktikum atau lab"
-              placeholderTextColor={theme.textSecondary}
-              style={[styles.searchInput, { color: theme.text }]}
-            />
-            {meetingQuery.length > 0 ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Hapus pencarian"
-                onPress={() => setMeetingQuery('')}>
-                <ThemedText type="smallBold" style={{ color: theme.primary }}>
-                  ✕
-                </ThemedText>
-              </Pressable>
-            ) : null}
-          </View>
+          <StyledSearchBar
+            value={meetingQuery}
+            onChangeText={setMeetingQuery}
+            placeholder="Cari nama praktikum atau lab"
+          />
 
           {meetingRows.length === 0 ? (
             <EmptyState text="Tidak ada pertemuan yang cocok dengan pencarian." />
@@ -1401,8 +1365,8 @@ export default function ManagePracticumDataScreen() {
                     style={[
                       styles.meetingCard,
                       {
-                        backgroundColor: '#F7F1E7',
-                        borderColor: expanded ? theme.primary : '#C8B995',
+                        backgroundColor: '#EDE5D4',
+                        borderColor: expanded ? theme.primary : '#DDD2BC',
                       },
                     ]}>
                     <View style={styles.listRow}>
@@ -1426,7 +1390,7 @@ export default function ManagePracticumDataScreen() {
                             borderColor: theme.primary,
                             backgroundColor: expanded
                               ? theme.primary
-                              : 'transparent',
+                              : '#F6F3EC',
                           },
                           pressed && styles.pressedRow,
                         ]}>
@@ -1753,7 +1717,7 @@ export default function ManagePracticumDataScreen() {
           keyboardShouldPersistTaps="handled">
           <DashboardCapsule
             title="Kelola Data Praktikum"
-            subtitle="Kelola Lab, peserta, jadwal rutin, dan pertemuan."
+            subtitle="Lihat Lab dan peserta dari Aslab, serta kelola jadwal rutin dan pertemuan."
             showGreeting={false}
             stats={[]}
             backAction={{
@@ -2202,11 +2166,7 @@ export default function ManagePracticumDataScreen() {
                   Belum ada peserta untuk praktikum ini.
                 </ThemedText>
               ) : (
-                participantDetailParticipants.map((participant, index) => {
-                  const user = users.find(
-                    (item) => item.id === participant.userId,
-                  );
-                  return (
+                participantDetailParticipants.map((participant, index) => (
                     <View key={participant.id} style={styles.listRow}>
                       <ThemedText
                         type="small"
@@ -2216,31 +2176,14 @@ export default function ManagePracticumDataScreen() {
                       </ThemedText>
                       <View style={styles.flex}>
                         <ThemedText type="smallBold">
-                          {user?.name ?? 'Praktikan tidak ditemukan'}
+                          {participant.name}
                         </ThemedText>
                         <ThemedText type="small" themeColor="textSecondary">
-                          {user?.identityNumber ?? participant.userId}
+                          {participant.identityNumber}
                         </ThemedText>
                       </View>
-                      <ActionButton
-                        label="Hapus"
-                        onPress={() => {
-                          // Tutup detail dulu agar dua Modal tidak tumpang tindih (bermasalah di iOS).
-                          setParticipantDetailClassId(null);
-                          setDeleteTarget({
-                            type: 'participant',
-                            id: participant.id,
-                            classId: participant.classId,
-                            userId: participant.userId,
-                            label: user?.name ?? 'peserta',
-                          });
-                        }}
-                        disabled={busy}
-                        danger
-                      />
                     </View>
-                  );
-                })
+                ))
               )}
             </ScrollView>
           </ThemedView>
@@ -2437,7 +2380,7 @@ function DataInput({
         ]}>
         <TextInput
           {...props}
-          placeholderTextColor="#7F735B"
+          placeholderTextColor="#6A6E5C"
           style={[styles.input, { color: theme.text }]}
         />
       </View>
@@ -2510,9 +2453,7 @@ function EmptyState({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-  },
+  screen: { flex: 1, backgroundColor: '#F6F3EC' },
   safeArea: {
     flex: 1,
   },
@@ -2722,9 +2663,9 @@ const styles = StyleSheet.create({
   tableCard: {
     borderRadius: 18,
     borderWidth: 1.5,
-    borderColor: '#C8B995',
+    borderColor: '#E6E0D2',
     overflow: 'hidden',
-    backgroundColor: '#F7F1E7',
+    backgroundColor: '#F6F3EC',
   },
   tableRow: {
     flexDirection: 'row',

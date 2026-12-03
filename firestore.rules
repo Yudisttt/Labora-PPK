@@ -14,20 +14,31 @@ service cloud.firestore {
       return /databases/$(database)/documents/participants/$(classId + '_' + uid);
     }
 
+    function userRole() {
+      return signedIn() && exists(userPath(request.auth.uid))
+        ? get(userPath(request.auth.uid)).data.role
+        : '';
+    }
+
     function isAssistant() {
-      return signedIn()
-        && exists(userPath(request.auth.uid))
-        && get(userPath(request.auth.uid)).data.role == 'asisten';
+      return userRole() == 'asisten';
+    }
+
+    function isAslab() {
+      return userRole() == 'aslab';
     }
 
     function isPraktikan() {
-      return signedIn()
-        && exists(userPath(request.auth.uid))
-        && get(userPath(request.auth.uid)).data.role == 'praktikan';
+      return userRole() == 'praktikan';
     }
 
     function isKnownUser() {
-      return isAssistant() || isPraktikan();
+      return isAssistant() || isPraktikan() || isAslab();
+    }
+
+    // Staf = pemilik data (asisten dan aslab)
+    function isStaff() {
+      return isAssistant() || isAslab();
     }
 
     function ownsClass(classId) {
@@ -68,7 +79,8 @@ service cloud.firestore {
         && getAfter(permissionPath).data.status == 'approved'
         && getAfter(permissionPath).data.sessionId == sessionId
         && getAfter(permissionPath).data.userId == userId
-        && getAfter(permissionPath).data.decisionBy == request.auth.uid;
+        && getAfter(permissionPath).data.decisionBy == request.auth.uid
+        && getAfter(permissionPath).data.decisionAt == request.time;
     }
 
     function isEnrolled(classId, uid) {
@@ -104,7 +116,7 @@ service cloud.firestore {
         && request.resource.data.name is string
         && request.resource.data.identityNumber is string
         && request.resource.data.program is string;
-      allow read: if signedIn() && (request.auth.uid == uid || isAssistant());
+      allow read: if signedIn() && (request.auth.uid == uid || isStaff());
       allow update, delete: if false;
 
       match /pushTokens/{tokenId} {
@@ -124,7 +136,7 @@ service cloud.firestore {
     }
 
     match /classes/{classId} {
-      allow read: if isAssistant()
+      allow read: if isStaff()
         || (isPraktikan() && isEnrolled(classId, request.auth.uid));
       allow create: if isAssistant() && validClass(request.resource.data);
       allow update: if isAssistant()
@@ -135,8 +147,12 @@ service cloud.firestore {
     }
 
     match /schedules/{scheduleId} {
-      allow read: if isAssistant()
-        || (isPraktikan() && isEnrolled(resource.data.classId, request.auth.uid));
+      allow read: if isStaff()
+        || (isPraktikan() && (
+          isEnrolled(resource.data.classId, request.auth.uid)
+          || (resource.data.labGroupId is string
+            && exists(/databases/$(database)/documents/labMembers/$(resource.data.labGroupId + '_' + request.auth.uid)))
+        ));
       allow create: if validSchedule(request.resource.data)
         && ownsClassAfter(request.resource.data.classId);
       allow update: if ownsSchedule(scheduleId)
@@ -145,36 +161,189 @@ service cloud.firestore {
       allow delete: if ownsSchedule(scheduleId);
     }
 
+<<<<<<< HEAD
     // Koordinat dan radius presensi laboratorium. Dibaca semua pengguna yang
-    // login, hanya asisten yang boleh mengubah.
+    // login, hanya aslab yang boleh mengubah.
     match /laboratories/{laboratoryId} {
       allow read: if isKnownUser();
-      allow create, update: if isAssistant()
+      allow create, update: if isAslab()
         && request.resource.data.keys().hasAll([
           'name', 'latitude', 'longitude', 'radius'
         ])
         && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
         && request.resource.data.latitude is number
+        && request.resource.data.latitude >= -90
+        && request.resource.data.latitude <= 90
         && request.resource.data.longitude is number
+        && request.resource.data.longitude >= -180
+        && request.resource.data.longitude <= 180
         && request.resource.data.radius is number
-        && request.resource.data.radius > 0;
-      allow delete: if isAssistant();
+        && request.resource.data.radius >= 5
+        && request.resource.data.radius <= 1000;
+      allow delete: if isAslab();
+    }
+
+    // Katalog mata kuliah untuk pilihan dropdown lab kelas. Hanya aslab yang
+    // boleh mengubah;
+    match /courses/{courseId} {
+      allow read: if isKnownUser();
+      allow create, update: if isAslab()
+        && request.resource.data.keys().hasAll(['name'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0;
+      allow delete: if isAslab();
+    }
+
+    // Laboratorium di dalam sebuah kelas.
+    match /labGroups/{labGroupId} {
+      allow read: if isKnownUser();
+      allow create, update: if isAslab()
+        && request.resource.data.keys().hasAll(['course', 'className', 'name'])
+        && request.resource.data.course is string
+        && request.resource.data.className is string
+        && request.resource.data.name is string
+        && request.resource.data.course.size() > 0
+        && request.resource.data.className.size() > 0
+        && request.resource.data.name.size() > 0
+        && (!('gracePeriodMinutes' in request.resource.data)
+          || (request.resource.data.gracePeriodMinutes is number
+            && request.resource.data.gracePeriodMinutes >= 0
+            && request.resource.data.gracePeriodMinutes <= 120));
+      allow delete: if isAslab();
+    }
+
+    // Anggota (praktikan/asprak) sebuah lab kelas
+    match /labMembers/{labMemberId} {
+      allow read: if isStaff()
+        || (isPraktikan() && (
+          resource.data.userId == request.auth.uid
+          || resource.data.identityNumber == get(userPath(request.auth.uid)).data.identityNumber
+        ));
+      allow create, update: if isAslab()
+        && request.resource.data.keys().hasAll([
+          'labGroupId', 'userId', 'course', 'name', 'identityNumber'
+        ])
+        && request.resource.data.labGroupId is string
+        && request.resource.data.userId is string
+        && request.resource.data.course is string
+        && request.resource.data.name is string
+        && request.resource.data.identityNumber is string
+        && (!('role' in request.resource.data)
+          || request.resource.data.role in ['praktikan', 'asprak']);
+      allow delete: if isAslab();
+    }
+
+    // Riwayat pemindahan anggota antar lab dalam satu mata kuliah.
+    match /labMemberMoves/{moveId} {
+      allow read: if isStaff();
+      allow create: if isAslab()
+        && request.resource.data.keys().hasAll([
+          'userId', 'course', 'fromLabGroupId', 'toLabGroupId', 'movedAt'
+        ])
+        && request.resource.data.userId is string
+        && request.resource.data.course is string
+        && request.resource.data.fromLabGroupId is string
+        && request.resource.data.toLabGroupId is string
+        && request.resource.data.movedAt is string
+        && request.resource.data.fromLabGroupId != request.resource.data.toLabGroupId;
+      allow update, delete: if false;
+    }
+
+    // Sesi bulk insert dan baris hasilnya. Baris berstatus menunggu
+    // sampai Aslab menerima/menolak/melengkapi per baris.
+    match /bulkImports/{importId} {
+      allow read: if isStaff();
+      allow create: if isAslab()
+        && request.resource.data.keys().hasAll([
+          'course', 'labGroupId', 'labName', 'className', 'kind', 'rowCount'
+        ])
+        && request.resource.data.course is string
+        && request.resource.data.labGroupId is string
+        && request.resource.data.labName is string
+        && request.resource.data.className is string
+        && request.resource.data.kind in ['praktikan', 'asprak']
+        && request.resource.data.rowCount is number;
+      allow delete: if isAslab();
+
+      match /rows/{rowId} {
+        allow read: if isStaff();
+        allow create: if isAslab()
+          && request.resource.data.keys().hasAll([
+            'lineNumber', 'name', 'identityNumber', 'status', 'errors'
+          ])
+          && request.resource.data.lineNumber is number
+          && request.resource.data.identityNumber is string
+          && request.resource.data.status in ['pending', 'accepted', 'denied', 'incomplete']
+          && request.resource.data.errors is list;
+        allow update, delete: if isAslab();
+      }
+    }
+
+    match /settings/attendancePolicy {
+      allow get: if isStaff();
+      allow write: if false;
     }
 
     match /participants/{participantId} {
-      allow read: if isAssistant()
+      allow read: if isStaff()
         || (isPraktikan() && resource.data.userId == request.auth.uid);
-      allow create: if isAssistant()
-        && request.resource.data.keys().hasAll(['classId', 'userId'])
-        && request.resource.data.classId is string
-        && request.resource.data.userId is string
-        && participantId == request.resource.data.classId + '_' + request.resource.data.userId
-        && ownsClass(request.resource.data.classId)
-        && get(userPath(request.resource.data.userId)).data.role == 'praktikan';
-      allow delete: if isAssistant()
-        && resource.data.classId is string
-        && ownsClass(resource.data.classId);
-      allow update: if false;
+      allow write: if false;
+    }
+
+    match /lateFines/{attendanceId} {
+      allow read: if isPraktikan() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /paymentTransactions/{transactionId} {
+      allow read: if isPraktikan() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    function validOpeningPolicy(previous, next) {
+      let policyPath = /databases/$(database)/documents/settings/attendancePolicy;
+      let policy = exists(policyPath) ? get(policyPath).data : {};
+      return ('startedAt' in previous)
+        ? next.startedAt == previous.startedAt
+          && next.gracePeriodMinutes == previous.gracePeriodMinutes
+          && next.fineAmount == previous.fineAmount
+        : next.startedAt == (previous.openedAt is timestamp ? previous.openedAt : request.time)
+          && next.gracePeriodMinutes is int
+          && next.gracePeriodMinutes >= 0
+          && next.gracePeriodMinutes == policy.get('gracePeriodMinutes', 5)
+          && next.fineAmount is int
+          && next.fineAmount > 0
+          && next.fineAmount == policy.get('fineAmount', 5000);
+    }
+
+    function enrolledForSession(sessionId, uid) {
+      let session = get(/databases/$(database)/documents/sessions/$(sessionId)).data;
+      let scheduleId = session.scheduleId;
+      let schedule = get(/databases/$(database)/documents/schedules/$(scheduleId)).data;
+      return isEnrolled(schedule.classId, uid);
+    }
+
+    function validExcusedAttendance(attendanceId, data) {
+      return data.keys().hasOnly([
+          'sessionId', 'userId', 'status', 'checkedInAt', 'excusedAt',
+          'approvedBy', 'permissionRequestId'
+        ])
+        && attendanceId == data.sessionId + '_' + data.userId
+        && data.status == 'excused'
+        && data.checkedInAt == null
+        && data.excusedAt == request.time
+        && data.approvedBy == request.auth.uid
+        && assistantOwnsSession(data.sessionId)
+        && matchingApprovedPermission(data.sessionId, data.userId, data.permissionRequestId);
+    }
+
+    function hasApprovedAttendance(permission, requestId) {
+      let attendanceId = permission.sessionId + '_' + permission.userId;
+      let attendance = getAfter(/databases/$(database)/documents/attendance/$(attendanceId)).data;
+      return attendance.status == 'excused'
+        && attendance.permissionRequestId == requestId
+        && attendance.excusedAt == request.time;
     }
 
     match /sessions/{sessionId} {
@@ -193,12 +362,16 @@ service cloud.firestore {
         && ownsSchedule(request.resource.data.scheduleId);
       allow update: if ownsScheduleForSession(resource.data)
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['status', 'openedAt', 'closedAt'])
+          .hasOnly(['status', 'openedAt', 'closedAt', 'startedAt', 'gracePeriodMinutes', 'fineAmount'])
         && (
-          (request.resource.data.status == 'open'
+          (resource.data.status in ['scheduled', 'closed']
+            && request.resource.data.status == 'open'
+            && validOpeningPolicy(resource.data, request.resource.data)
             && request.resource.data.openedAt == request.time
             && request.resource.data.closedAt == null)
-          || (request.resource.data.status == 'closed'
+          || (resource.data.status == 'open'
+            && request.resource.data.status == 'closed'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closedAt'])
             && request.resource.data.openedAt == resource.data.openedAt
             && request.resource.data.closedAt == request.time)
         );
@@ -241,7 +414,7 @@ service cloud.firestore {
         && request.resource.data.reason.size() <= 1000
         && request.resource.data.status == 'pending'
         && request.resource.data.submittedAt == request.time
-        && exists(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId));
+        && enrolledForSession(request.resource.data.sessionId, request.auth.uid);
       allow update: if assistantOwnsSession(resource.data.sessionId)
         && resource.data.status == 'pending'
         && request.resource.data.diff(resource.data).affectedKeys()
@@ -250,11 +423,7 @@ service cloud.firestore {
         && request.resource.data.decisionBy == request.auth.uid
         && request.resource.data.decisionAt == request.time
         && (request.resource.data.status != 'approved'
-          || matchingApprovedPermission(
-            resource.data.sessionId,
-            resource.data.userId,
-            requestId
-          ));
+          || hasApprovedAttendance(resource.data, requestId));
       allow delete: if false;
     }
 
@@ -264,87 +433,11 @@ service cloud.firestore {
           && attendanceId.matches('.*_' + request.auth.uid + '$'));
       allow list: if isAssistant()
         || (isPraktikan() && resource.data.userId == request.auth.uid);
-      // Presensi praktikan menyertakan koordinat dan akurasi perangkat.
-      allow create: if (isPraktikan()
-        && request.resource.data.keys().hasOnly([
-          'sessionId', 'userId', 'checkedInAt', 'status',
-          'latitude', 'longitude', 'accuracy', 'attendanceCode'
-        ])
-        && request.resource.data.keys().hasAll(['sessionId', 'userId', 'checkedInAt'])
-        && request.resource.data.userId == request.auth.uid
-        && attendanceId == request.resource.data.sessionId + '_' + request.auth.uid
-        && request.resource.data.checkedInAt == request.time
-        && (!('status' in request.resource.data) || request.resource.data.status == 'present')
-        && (!('latitude' in request.resource.data)
-          || (request.resource.data.latitude is number
-            && request.resource.data.latitude >= -90
-            && request.resource.data.latitude <= 90))
-        && (!('longitude' in request.resource.data)
-          || (request.resource.data.longitude is number
-            && request.resource.data.longitude >= -180
-            && request.resource.data.longitude <= 180))
-        && (!('accuracy' in request.resource.data)
-          || (request.resource.data.accuracy is number
-            && request.resource.data.accuracy >= 0))
-        && (!('attendanceCode' in request.resource.data)
-          || request.resource.data.attendanceCode is string)
-        && get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data.status == 'open')
-        || (isAssistant()
-          && request.resource.data.keys().hasOnly([
-            'sessionId', 'userId', 'status', 'checkedInAt', 'excusedAt',
-            'approvedBy', 'permissionRequestId'
-          ])
-          && request.resource.data.keys().hasAll([
-            'sessionId', 'userId', 'status', 'checkedInAt', 'excusedAt',
-            'approvedBy', 'permissionRequestId'
-          ])
-          && request.resource.data.userId is string
-          && attendanceId == request.resource.data.sessionId + '_' + request.resource.data.userId
-          && request.resource.data.status == 'excused'
-          && request.resource.data.checkedInAt == null
-          && request.resource.data.excusedAt == request.time
-          && request.resource.data.approvedBy == request.auth.uid
-          && assistantOwnsSession(request.resource.data.sessionId)
-          && matchingApprovedPermission(
-            request.resource.data.sessionId,
-            request.resource.data.userId,
-            request.resource.data.permissionRequestId
-          ))
-        || (isAssistant()
-          && request.resource.data.keys().hasOnly([
-            'sessionId', 'userId', 'status', 'checkedInAt', 'manualBy',
-            'manualAt', 'excusedAt', 'manualReason'
-          ])
-          && request.resource.data.keys().hasAll([
-            'sessionId', 'userId', 'status', 'checkedInAt', 'manualBy'
-          ])
-          && request.resource.data.sessionId is string
-          && request.resource.data.userId is string
-          && request.resource.data.manualBy == request.auth.uid
-          && ((request.resource.data.status == 'present'
-              && request.resource.data.checkedInAt == request.time
-              && !('manualAt' in request.resource.data)
-              && !('excusedAt' in request.resource.data)
-              && !('manualReason' in request.resource.data))
-            || (request.resource.data.status == 'absent'
-              && request.resource.data.checkedInAt == null
-              && request.resource.data.manualAt == request.time
-              && !('excusedAt' in request.resource.data)
-              && !('manualReason' in request.resource.data))
-            || (request.resource.data.status == 'excused'
-              && request.resource.data.checkedInAt == null
-              && request.resource.data.excusedAt == request.time
-              && request.resource.data.manualReason in ['izin', 'sakit']
-              && !('manualAt' in request.resource.data)))
-          && attendanceId == request.resource.data.sessionId + '_' + request.resource.data.userId
-          && assistantOwnsSession(request.resource.data.sessionId)
-          && get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data.status == 'open'
-          && get(/databases/$(database)/documents/schedules/$(get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data.scheduleId)).data.classId is string
-          && exists(participantPath(
-            get(/databases/$(database)/documents/schedules/$(get(/databases/$(database)/documents/sessions/$(request.resource.data.sessionId)).data.scheduleId)).data.classId,
-            request.resource.data.userId
-          )));
-      allow update, delete: if false;
+      // Check-ins and manual attendance are written by the trusted backend.
+      // Approved permission requests keep the atomic excused-status path.
+      allow create: if validExcusedAttendance(attendanceId, request.resource.data);
+      allow update: if false;
+      allow delete: if false;
     }
   }
 }
