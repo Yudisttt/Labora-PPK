@@ -14,6 +14,7 @@ import {
   type SandboxPaymentTransaction,
 } from '@/services/payment-sandbox';
 import { getFirebaseAuth } from '@/services/firebase';
+import { useApp } from '@/state/app-context';
 import { subscribeToLateFinesForUser } from '@/services/sessions';
 import {
   createFinePayment,
@@ -86,6 +87,7 @@ function getSandboxStatusAppearance(status: SandboxPaymentTransaction['status'])
 export default function PraktikanPembayaranScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const { getScheduleForSession } = useApp();
   const [activeView, setActiveView] = useState<PaymentView>('bills');
   const [sandboxBusy, setSandboxBusy] = useState(false);
   const [sandboxMessage, setSandboxMessage] = useState<string | null>(null);
@@ -236,6 +238,9 @@ export default function PraktikanPembayaranScreen() {
   }
 
   function renderBillCard(bill: LateFine) {
+    const schedule = bill.sessionId
+      ? getScheduleForSession(bill.sessionId)
+      : undefined;
     const status: PreviewStatus = bill.status === 'paid'
       ? 'success'
       : bill.paymentStatus === 'pending'
@@ -256,7 +261,7 @@ export default function PraktikanPembayaranScreen() {
         </View>
         <ThemedText type="subtitle">Denda keterlambatan presensi</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
-          Sesi: {bill.attendanceId}
+          {schedule ? `${schedule.praktikum} · ${schedule.kelas}` : 'Sesi praktikum'}
         </ThemedText>
         <View style={[styles.detailDivider, { backgroundColor: theme.border }]} />
         <View style={styles.billMetaRow}>
