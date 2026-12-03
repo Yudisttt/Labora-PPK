@@ -147,7 +147,7 @@ export default function AslabAnggotaScreen() {
           <StyledSearchBar
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Cari nama, NIM, mata kuliah, atau lab"
+            placeholder="Cari anggota..."
             accessibilityLabel="Hapus pencarian"
           />
 

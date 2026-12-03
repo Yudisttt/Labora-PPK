@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AslabHeader, AslabTokens } from '@/components/aslab-ui';
@@ -26,6 +26,12 @@ const STATUS_LABEL: Record<Fine['status'], string> = {
   failed: 'Gagal',
 };
 
+const PAYMENT_STATUS_LABEL: Record<Payment['status'], string> = {
+  pending: 'Menunggu',
+  success: 'Berhasil',
+  failed: 'Gagal',
+};
+
 const HISTORY_LIMIT = 20;
 
 export default function AslabKeuanganScreen() {
@@ -35,6 +41,9 @@ export default function AslabKeuanganScreen() {
   const [fines, setFines] = useState<Fine[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [unavailable, setUnavailable] = useState(false);
+  const [selectedItem, setSelectedItem] = useState<FinanceTimelineItem | null>(
+    null,
+  );
 
   useEffect(() => {
     const unsubscribers = [
@@ -59,6 +68,17 @@ export default function AslabKeuanganScreen() {
   const summary = useMemo(
     () => buildFinanceSummary(enrichedFines, payments),
     [enrichedFines, payments],
+  );
+  const selectedPayments = useMemo(
+    () =>
+      selectedItem
+        ? payments
+            .filter((payment) => payment.fineId === selectedItem.id)
+            .sort((a, b) =>
+              (b.createdAt ?? '').localeCompare(a.createdAt ?? ''),
+            )
+        : [],
+    [payments, selectedItem],
   );
 
   const isEmpty = summary.timeline.length === 0;
@@ -115,7 +135,6 @@ export default function AslabKeuanganScreen() {
                 { key: 'unpaid', label: 'Belum Bayar' },
                 { key: 'pending', label: 'Pending' },
                 { key: 'paid', label: 'Lunas' },
-                { key: 'failed', label: 'Gagal' },
               ] as { key: keyof typeof summary.countByStatus; label: string }[]
             ).map((chip) => (
               <View key={chip.key} style={styles.statusChip}>
@@ -163,7 +182,12 @@ export default function AslabKeuanganScreen() {
                 style={styles.list}
                 items={summary.timeline.slice(0, HISTORY_LIMIT)}
                 keyExtractor={(item) => item.id}
-                renderItem={(item) => <HistoryRow item={item} />}
+                renderItem={(item) => (
+                  <HistoryRow
+                    item={item}
+                    onPress={() => setSelectedItem(item)}
+                  />
+                )}
               />
               {summary.timeline.length > HISTORY_LIMIT ? (
                 <View style={styles.moreNote}>
@@ -177,6 +201,129 @@ export default function AslabKeuanganScreen() {
           )}
         </ScrollView>
       </SafeAreaView>
+
+      <Modal
+        visible={selectedItem !== null}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelectedItem(null)}>
+        <View style={styles.detailBackdrop}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Tutup detail transaksi"
+            style={StyleSheet.absoluteFill}
+            onPress={() => setSelectedItem(null)}
+          />
+          {selectedItem ? (
+            <View style={styles.detailSheet}>
+              <ScrollView
+                style={styles.detailScroll}
+                contentContainerStyle={[
+                  styles.detailContent,
+                  { paddingBottom: insets.bottom + Spacing.four },
+                ]}
+                showsVerticalScrollIndicator>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Tutup detail transaksi"
+                  hitSlop={8}
+                  onPress={() => setSelectedItem(null)}
+                  style={styles.detailHandlePressable}>
+                  <View style={styles.detailHandle} />
+                </Pressable>
+
+                <View style={styles.detailHeader}>
+                  <View style={styles.flex}>
+                    <ThemedText style={styles.detailTitle}>
+                      Detail Transaksi
+                    </ThemedText>
+                    <ThemedText type="small" style={styles.detailSubtitle}>
+                      {selectedItem.name}
+                    </ThemedText>
+                  </View>
+                  <ThemedText style={styles.detailStatus}>
+                    {STATUS_LABEL[selectedItem.status]}
+                  </ThemedText>
+                </View>
+
+                <View style={styles.detailSection}>
+                  <FinanceDetailRow
+                    label="NIM"
+                    value={getUser(selectedItem.userId)?.identityNumber ?? selectedItem.userId}
+                  />
+                  <FinanceDetailRow label="Mata Kuliah" value={selectedItem.course} />
+                  <FinanceDetailRow label="Kelas" value={selectedItem.className} />
+                  <FinanceDetailRow label="Lab / Ruang" value={selectedItem.labName} />
+                  <FinanceDetailRow
+                    label="Nominal Tagihan"
+                    value={formatRupiah(selectedItem.amount)}
+                  />
+                  <FinanceDetailRow
+                    label="Tanggal Tagihan"
+                    value={
+                      selectedItem.createdAt
+                        ? formatDate(selectedItem.createdAt)
+                        : 'Tanggal tidak tercatat'
+                    }
+                  />
+                  <FinanceDetailRow
+                    label="Tanggal Dibayar"
+                    value={
+                      selectedItem.paidAt
+                        ? formatDate(selectedItem.paidAt)
+                        : 'Belum dibayar'
+                    }
+                    last
+                  />
+                </View>
+
+                <View style={styles.paymentHistory}>
+                  <ThemedText style={styles.detailSectionTitle}>
+                    Riwayat Pembayaran
+                  </ThemedText>
+                  {selectedPayments.length === 0 ? (
+                    <ThemedText type="small" style={styles.detailSubtitle}>
+                      Belum ada transaksi pembayaran untuk tagihan ini.
+                    </ThemedText>
+                  ) : (
+                    selectedPayments.map((payment, index) => (
+                      <View key={payment.id} style={styles.paymentAttempt}>
+                        <View style={styles.paymentAttemptHeader}>
+                          <ThemedText type="smallBold">
+                            Transaksi {index + 1}
+                          </ThemedText>
+                          <ThemedText style={styles.detailStatus}>
+                            {PAYMENT_STATUS_LABEL[payment.status]}
+                          </ThemedText>
+                        </View>
+                        <FinanceDetailRow
+                          label="Nominal"
+                          value={formatRupiah(payment.amount)}
+                        />
+                        <FinanceDetailRow
+                          label="Dibuat"
+                          value={
+                            payment.createdAt
+                              ? formatDate(payment.createdAt)
+                              : 'Tanggal tidak tercatat'
+                          }
+                        />
+                        {payment.paidAt ? (
+                          <FinanceDetailRow
+                            label="Dibayar"
+                            value={formatDate(payment.paidAt)}
+                            last
+                          />
+                        ) : null}
+                      </View>
+                    ))
+                  )}
+                </View>
+              </ScrollView>
+            </View>
+          ) : null}
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -206,7 +353,13 @@ function SummaryCard({
   );
 }
 
-function HistoryRow({ item }: { item: FinanceTimelineItem }) {
+function HistoryRow({
+  item,
+  onPress,
+}: {
+  item: FinanceTimelineItem;
+  onPress: () => void;
+}) {
   const isPaid = item.status === 'paid';
   const isFailed = item.status === 'failed';
   const isPending = item.status === 'pending';
@@ -227,7 +380,11 @@ function HistoryRow({ item }: { item: FinanceTimelineItem }) {
         : AslabTokens.inkMuted;
 
   return (
-    <View style={styles.row}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Lihat detail transaksi ${item.name}`}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
       <View
         style={[
           styles.rowIcon,
@@ -272,6 +429,32 @@ function HistoryRow({ item }: { item: FinanceTimelineItem }) {
           </ThemedText>
         </View>
       </View>
+      <Ionicons
+        name="chevron-forward"
+        size={17}
+        color={AslabTokens.inkMuted}
+      />
+    </Pressable>
+  );
+}
+
+function FinanceDetailRow({
+  label,
+  value,
+  last = false,
+}: {
+  label: string;
+  value: string;
+  last?: boolean;
+}) {
+  return (
+    <View style={[styles.detailRow, last && styles.detailRowLast]}>
+      <ThemedText type="small" style={styles.detailLabel}>
+        {label}
+      </ThemedText>
+      <ThemedText type="smallBold" style={styles.detailValue}>
+        {value}
+      </ThemedText>
     </View>
   );
 }
@@ -500,6 +683,106 @@ const styles = StyleSheet.create({
   moreNote: {
     alignItems: 'center',
     paddingVertical: Spacing.two,
+  },
+  detailBackdrop: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(20, 32, 24, 0.42)',
+  },
+  detailSheet: {
+    maxHeight: '85%',
+    backgroundColor: AslabTokens.surface,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.one,
+    shadowColor: '#000000',
+    shadowOpacity: 0.14,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: -4 },
+    elevation: 12,
+  },
+  detailScroll: {
+    flexShrink: 1,
+  },
+  detailContent: {
+    gap: Spacing.three,
+    paddingTop: Spacing.one,
+  },
+  detailHandlePressable: {
+    alignSelf: 'center',
+    width: 52,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 999,
+    backgroundColor: AslabTokens.borderSubtle,
+  },
+  detailHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  detailTitle: {
+    fontFamily: Fonts.bold,
+    fontSize: 18,
+    color: AslabTokens.ink,
+  },
+  detailSubtitle: {
+    color: AslabTokens.inkMuted,
+  },
+  detailStatus: {
+    fontFamily: Fonts.bold,
+    fontSize: 11,
+    color: AslabTokens.primary,
+    textAlign: 'right',
+  },
+  detailSection: {
+    borderTopWidth: 1,
+    borderTopColor: AslabTokens.borderSubtle,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+    paddingVertical: Spacing.two,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: AslabTokens.borderSubtle,
+  },
+  detailRowLast: {
+    borderBottomWidth: 0,
+  },
+  detailLabel: {
+    color: AslabTokens.inkMuted,
+  },
+  detailValue: {
+    flex: 1,
+    color: AslabTokens.ink,
+    textAlign: 'right',
+  },
+  paymentHistory: {
+    gap: Spacing.two,
+  },
+  detailSectionTitle: {
+    fontFamily: Fonts.bold,
+    fontSize: 14,
+    color: AslabTokens.ink,
+  },
+  paymentAttempt: {
+    paddingTop: Spacing.two,
+    borderTopWidth: 1,
+    borderTopColor: AslabTokens.borderSubtle,
+  },
+  paymentAttemptHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
   },
   flex: {
     flex: 1,
