@@ -124,9 +124,14 @@ export default async function handler(request, response) {
   if (
     verifiedStatus.order_id !== orderId ||
     !Number.isFinite(verifiedAmount) ||
-    verifiedAmount !== currentStatus.amount ||
-    notification.status_code !== String(verifiedStatus.status_code)
+    verifiedAmount !== currentStatus.amount
   ) {
+    console.warn('[payment-webhook] Sandbox notification mismatch', {
+      orderId,
+      verifiedOrderId: verifiedStatus.order_id,
+      verifiedAmount,
+      expectedAmount: currentStatus.amount,
+    });
     return sendJson(response, 400, { error: 'Notification does not match transaction.' });
   }
 
@@ -210,9 +215,15 @@ async function handleFineNotification(response, notification, orderId, statusSer
     verifiedStatus.order_id !== orderId ||
     !Number.isFinite(verifiedAmount) ||
     verifiedAmount !== payment.amount ||
-    notification.status_code !== String(verifiedStatus.status_code) ||
     verifiedStatus.currency !== 'IDR'
   ) {
+    console.warn('[payment-webhook] Fine notification mismatch', {
+      orderId,
+      verifiedOrderId: verifiedStatus.order_id,
+      verifiedAmount,
+      expectedAmount: payment.amount,
+      currency: verifiedStatus.currency,
+    });
     return sendJson(response, 400, { error: 'Notification does not match transaction.' });
   }
 
