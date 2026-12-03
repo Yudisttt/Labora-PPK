@@ -8,6 +8,9 @@ application.
 
 - `GET /api/health` returns a small status response to verify that the Vercel
   Function is reachable.
+- `POST /api/v1/fines/{attendanceId}/transactions` creates or reuses a
+  Midtrans Sandbox checkout for an existing `lateFines/{attendanceId}` document.
+  It requires the Firebase ID token of that fine's praktikan owner.
 - `POST /api/sandbox-checkout` creates a fixed-IDR-10,000 Sandbox bill and Midtrans
   checkout. It requires a bearer test token.
 - `GET /api/sandbox-checkout-page` serves a small browser form for manually testing a
@@ -18,11 +21,13 @@ application.
 - `GET /api/sandbox-transactions` lists the 25 latest isolated test transactions.
   It requires the same bearer test token as the checkout endpoint.
 
-This experiment writes only to `sandboxBills` and `sandboxTransactions`. It
-does not read or write the app's real bills and does not use Andika's schema.
-The checkout and transaction endpoints accept either the manual test bearer
-token or a verified Firebase ID token. In the app, use Firebase ID tokens; never
-put the manual test token in the mobile app.
+The sandbox test endpoints write only to `sandboxBills` and
+`sandboxTransactions`. Fine checkout reads an existing `lateFines` document,
+uses its stored amount, and writes the payment record to `paymentTransactions`.
+It never accepts a payment amount from the mobile app. The test checkout and
+transaction endpoints accept either the manual test bearer token or a verified
+Firebase ID token. Fine checkout accepts only a verified Firebase ID token for
+the fine's praktikan owner.
 
 Configure these Vercel Environment Variables before testing:
 
@@ -65,10 +70,10 @@ transactions. This panel is not included in production app builds.
 Install the Vercel CLI and run `vercel dev` from this directory. No environment
 variables are required for the health endpoint.
 
-## Before implementing the real payment flow
-
-- Store credentials only in Vercel Environment Variables; never commit them.
-- Rotate any Midtrans credential previously exposed.
-- Replace this isolated sandbox schema with the agreed bill schema; authenticate
-  practitioners, check bill ownership and trusted amounts, and verify Midtrans
-  notification signatures before updating real payment status.
+Deploy `payment-api/` as its own Vercel project. Set the Expo app's
+`EXPO_PUBLIC_PAYMENT_API_URL` to the project base URL, without `/api`, and set
+the Midtrans Sandbox notification URL to
+`https://<your-vercel-domain>/api/webhook`. The app calls the fine checkout
+route; only a verified Midtrans notification changes the fine's status and
+creates/updates its `paymentTransactions` record. This is Sandbox only and
+does not enable real payments.

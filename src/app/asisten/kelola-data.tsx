@@ -351,7 +351,6 @@ export default function ManagePracticumDataScreen() {
           setClasses(value);
           markLoaded('classes');
         }, (error) => handleError('classes', error), currentUser.id),
-        }, handleError, currentUser.id),
         listenParticipants((value) => {
           setParticipants(value);
           markLoaded('participants');
@@ -365,7 +364,6 @@ export default function ManagePracticumDataScreen() {
           setSchedules(value);
           markLoaded('schedules');
         }, (error) => handleError('schedules', error), currentUser.id),
-        }, (error) => handleError('schedules', error)),
       );
     } catch (subscriptionError) {
       handleError(
