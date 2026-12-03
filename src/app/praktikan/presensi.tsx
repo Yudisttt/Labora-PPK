@@ -273,6 +273,16 @@ export default function PresensiScreen() {
       <SafeAreaView style={styles.screen} edges={['top']}>
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 100 }]}>
           <DashboardCapsule
+            variant="page"
+            tone="pastel"
+            showGreeting={false}
+            backAction={{
+              label: 'Kembali',
+              onPress: () =>
+                router.canGoBack()
+                  ? router.back()
+                  : router.replace('/praktikan/jadwal'),
+            }}
             title="Presensi Praktikan"
             subtitle="Periksa lokasi dan lakukan presensi saat sesi dibuka."
             stats={[
@@ -388,17 +398,18 @@ export default function PresensiScreen() {
               </Pressable>
             </ThemedView>
           ) : null}
-
           <View style={styles.activeSessionsSection}>
             <View style={styles.activeSessionsHeading}>
               <ThemedText type="subtitle">Sesi Praktikum</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">Tombol presensi hanya tampil pada sesi yang sedang dibuka.</ThemedText>
             </View>
             {openSchedules.length === 0 ? (
-              <BlurView intensity={62} tint="light" style={[styles.sessionCard, styles.noOpenSession, { borderColor: theme.glassBorderHighlight }]}>
-                <ThemedText type="smallBold">Belum ada sesi yang dibuka</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">Sesi akan muncul di sini setelah asisten membukanya.</ThemedText>
-              </BlurView>
+              <View style={styles.sessionCardShadow}>
+                <BlurView intensity={62} tint="light" style={[styles.sessionCard, styles.noOpenSession, { borderColor: theme.glassBorderHighlight }]}>
+                  <ThemedText type="smallBold">Belum ada sesi yang dibuka</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">Sesi akan muncul di sini setelah asisten membukanya.</ThemedText>
+                </BlurView>
+              </View>
             ) : (
               <PaginatedCards
                 items={openSchedules}
@@ -419,52 +430,54 @@ export default function PresensiScreen() {
                       ? 'Belum Presensi'
                       : 'Menunggu Sesi Dibuka';
               return (
-                <BlurView intensity={62} tint="light" style={[styles.sessionCard, { borderColor: sessionStatus === 'open' ? theme.primary : theme.glassBorderHighlight }]}>
-                  <View style={styles.sessionCardHeader}>
-                    <View style={styles.sessionCopy}>
-                      <ThemedText type="subtitle">{schedule.praktikum}</ThemedText>
-                      <ThemedText type="small" themeColor="textSecondary">{schedule.kelas} · {schedule.ruang}</ThemedText>
+                <View style={styles.sessionCardShadow}>
+                  <BlurView intensity={62} tint="light" style={[styles.sessionCard, { borderColor: sessionStatus === 'open' ? theme.primary : theme.glassBorderHighlight }]}>
+                    <View style={styles.sessionCardHeader}>
+                      <View style={styles.sessionCopy}>
+                        <ThemedText type="subtitle">{schedule.praktikum}</ThemedText>
+                        <ThemedText type="small" themeColor="textSecondary">{schedule.kelas} · {schedule.ruang}</ThemedText>
+                      </View>
+                      <SessionStatusBadge status={sessionStatus} />
                     </View>
-                    <SessionStatusBadge status={sessionStatus} />
-                  </View>
-                  <View style={[styles.scheduleInfoBox, { borderColor: theme.glassBorder }]}>
-                    <View style={styles.scheduleInfoColumn}>
-                      <ThemedText type="small" themeColor="textSecondary">Waktu</ThemedText>
-                      <ThemedText type="smallBold">{schedule.startTime}–{schedule.endTime} WIB</ThemedText>
+                    <View style={[styles.scheduleInfoBox, { borderColor: theme.glassBorder }]}>
+                      <View style={styles.scheduleInfoColumn}>
+                        <ThemedText type="small" themeColor="textSecondary">Waktu</ThemedText>
+                        <ThemedText type="smallBold">{schedule.startTime}–{schedule.endTime} WIB</ThemedText>
+                      </View>
+                      <View style={[styles.scheduleInfoDivider, { backgroundColor: theme.glassBorder }]} />
+                      <View style={styles.scheduleInfoColumn}>
+                        <ThemedText type="small" themeColor="textSecondary">Tanggal</ThemedText>
+                        <ThemedText type="smallBold">{formatDate(schedule.date)}</ThemedText>
+                      </View>
                     </View>
-                    <View style={[styles.scheduleInfoDivider, { backgroundColor: theme.glassBorder }]} />
-                    <View style={styles.scheduleInfoColumn}>
-                      <ThemedText type="small" themeColor="textSecondary">Tanggal</ThemedText>
-                      <ThemedText type="smallBold">{formatDate(schedule.date)}</ThemedText>
+                    {sessionStatus === 'open' && !record ? (
+                      <ActionButton
+                        label={checkingSessionId === session?.id ? 'Memeriksa lokasi…' : 'Periksa lokasi & presensi'}
+                        loading={checkingSessionId === session?.id}
+                        disabled={checkingSessionId !== null}
+                        onPress={() => session && void handleSessionCheckIn(session.id)}
+                      />
+                    ) : null}
+                    {session && locationChecks[session.id] ? (
+                      <View style={[styles.locationResult, { backgroundColor: locationChecks[session.id].withinRadius ? theme.successSoft : theme.dangerSoft }]}>
+                        <ThemedText type="smallBold" style={{ color: locationChecks[session.id].withinRadius ? theme.success : theme.danger }}>
+                          {locationChecks[session.id].withinRadius ? 'Lokasi dalam radius' : 'Lokasi di luar radius'}
+                        </ThemedText>
+                        <ThemedText type="small" themeColor="textSecondary">
+                          Jarak {Math.round(locationChecks[session.id].distance)} m · batas {locationChecks[session.id].radius} m · akurasi ±{Math.round(locationChecks[session.id].accuracy)} m
+                        </ThemedText>
+                      </View>
+                    ) : null}
+                    <View style={styles.sessionActions}>
+                      <Pressable onPress={() => setSelectedSchedule(schedule)} style={({ pressed }) => [styles.detailButton, { borderColor: theme.glassBorder, backgroundColor: 'rgba(248, 242, 228, 0.62)' }, pressed && styles.pressed]}>
+                        <ThemedText type="smallBold" style={{ color: theme.primary }}>Lihat Detail Sesi</ThemedText>
+                      </Pressable>
+                      <View style={[styles.attendancePill, { backgroundColor: attendanceLabel === 'Hadir' ? theme.successSoft : attendanceLabel === 'Alpha' ? theme.dangerSoft : attendanceLabel === 'Izin Disetujui' ? theme.warningSoft : 'rgba(248, 242, 228, 0.58)' }]}>
+                        <ThemedText type="smallBold" style={{ color: attendanceLabel === 'Hadir' ? theme.success : attendanceLabel === 'Alpha' ? theme.danger : theme.primary }}>{attendanceLabel}</ThemedText>
+                      </View>
                     </View>
-                  </View>
-                  {sessionStatus === 'open' && !record ? (
-                    <ActionButton
-                      label={checkingSessionId === session?.id ? 'Memeriksa lokasi…' : 'Periksa lokasi & presensi'}
-                      loading={checkingSessionId === session?.id}
-                      disabled={checkingSessionId !== null}
-                      onPress={() => session && void handleSessionCheckIn(session.id)}
-                    />
-                  ) : null}
-                  {session && locationChecks[session.id] ? (
-                    <View style={[styles.locationResult, { backgroundColor: locationChecks[session.id].withinRadius ? theme.successSoft : theme.dangerSoft }]}>
-                      <ThemedText type="smallBold" style={{ color: locationChecks[session.id].withinRadius ? theme.success : theme.danger }}>
-                        {locationChecks[session.id].withinRadius ? 'Lokasi dalam radius' : 'Lokasi di luar radius'}
-                      </ThemedText>
-                      <ThemedText type="small" themeColor="textSecondary">
-                        Jarak {Math.round(locationChecks[session.id].distance)} m · batas {locationChecks[session.id].radius} m · akurasi ±{Math.round(locationChecks[session.id].accuracy)} m
-                      </ThemedText>
-                    </View>
-                  ) : null}
-                  <View style={styles.sessionActions}>
-                    <Pressable onPress={() => setSelectedSchedule(schedule)} style={({ pressed }) => [styles.detailButton, { borderColor: theme.glassBorder, backgroundColor: 'rgba(255,255,255,0.62)' }, pressed && styles.pressed]}>
-                      <ThemedText type="smallBold" style={{ color: theme.primary }}>Lihat Detail Sesi</ThemedText>
-                    </Pressable>
-                    <View style={[styles.attendancePill, { backgroundColor: attendanceLabel === 'Hadir' ? theme.successSoft : attendanceLabel === 'Alpha' ? theme.dangerSoft : attendanceLabel === 'Izin Disetujui' ? theme.warningSoft : 'rgba(255,255,255,0.54)' }]}>
-                      <ThemedText type="smallBold" style={{ color: attendanceLabel === 'Hadir' ? theme.success : attendanceLabel === 'Alpha' ? theme.danger : theme.primary }}>{attendanceLabel}</ThemedText>
-                    </View>
-                  </View>
-                </BlurView>
+                  </BlurView>
+                </View>
                 );
                 }}
               />
@@ -548,10 +561,11 @@ export default function PresensiScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F6F3EC' },
-  content: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: Spacing.three, gap: Spacing.three },
+  content: { width: '100%', maxWidth: 560, alignSelf: 'center', padding: Spacing.three, paddingTop: Spacing.two, gap: Spacing.three },
   activeSessionsSection: { gap: Spacing.two },
   activeSessionsHeading: { gap: Spacing.half, paddingHorizontal: Spacing.half },
-  sessionCard: { padding: Spacing.three, gap: Spacing.one, borderWidth: 1, borderRadius: 24, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.62)', shadowColor: '#FFFFFF', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.26, shadowRadius: 16, elevation: 4 },
+  sessionCardShadow: { alignSelf: 'stretch', borderRadius: 24, shadowColor: '#354024', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.14, shadowRadius: 12, elevation: 4 },
+  sessionCard: { padding: Spacing.three, gap: Spacing.one, borderWidth: 1, borderRadius: 24, overflow: 'hidden', backgroundColor: 'rgba(248, 242, 228, 0.7)' },
   noOpenSession: { minHeight: 90, justifyContent: 'center' },
   sessionCardHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   sessionCopy: { flex: 1, gap: Spacing.half },
@@ -560,16 +574,16 @@ const styles = StyleSheet.create({
   scannerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: Spacing.two },
   scannerToggle: { minHeight: 36, justifyContent: 'center', paddingHorizontal: Spacing.three, borderRadius: 999, borderWidth: 1 },
   disabled: { opacity: 0.55 },
-  notice: { padding: Spacing.three, borderRadius: 22, gap: Spacing.two },
+  notice: { padding: Spacing.three, borderRadius: 22, gap: Spacing.two, borderWidth: 1, borderColor: 'rgba(213, 200, 171, 0.68)', backgroundColor: 'rgba(248, 242, 228, 0.72)', shadowColor: '#354024', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 10, elevation: 3 },
   cameraFrame: { height: 360, borderWidth: 1, borderRadius: 28, overflow: 'hidden', backgroundColor: '#171914' },
   camera: { flex: 1 },
   scanGuide: { position: 'absolute', width: 220, height: 220, alignSelf: 'center', top: 70, borderWidth: 3, borderColor: '#FFFFFF', borderRadius: 28 },
   cameraOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0, 0, 0, 0.42)' },
-  resultCard: { padding: Spacing.three, borderRadius: 22, gap: Spacing.two },
+  resultCard: { padding: Spacing.three, borderRadius: 22, gap: Spacing.two, borderWidth: 1, borderColor: 'rgba(213, 200, 171, 0.68)', backgroundColor: 'rgba(248, 242, 228, 0.72)', shadowColor: '#354024', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 10, elevation: 3 },
   fineItem: { gap: Spacing.two, paddingVertical: Spacing.two },
   paymentHistoryButton: { alignSelf: 'flex-start', paddingVertical: Spacing.two },
   locationResult: { padding: Spacing.two, borderRadius: 12, gap: Spacing.half },
-  scheduleInfoBox: { flexDirection: 'row', alignItems: 'stretch', borderWidth: 1, borderRadius: 18, padding: Spacing.two, gap: Spacing.two, backgroundColor: 'rgba(255,255,255,0.44)' },
+  scheduleInfoBox: { flexDirection: 'row', alignItems: 'stretch', borderWidth: 1, borderRadius: 18, padding: Spacing.two, gap: Spacing.two, backgroundColor: 'rgba(248, 242, 228, 0.48)' },
   scheduleInfoColumn: { flex: 1, justifyContent: 'center', gap: Spacing.half },
   scheduleInfoDivider: { width: 1 },
   sessionActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: Spacing.two, marginTop: Spacing.one },

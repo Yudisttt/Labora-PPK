@@ -16,6 +16,7 @@ import {
   DashboardCapsule,
   DashboardTabs,
 } from '@/components/dashboard-ui';
+import { BackButton } from '@/components/back-button';
 import { PaginatedCards } from '@/components/paginated-cards';
 import { StyledSearchBar } from '@/components/styled-search-bar';
 import { ThemedText } from '@/components/themed-text';
@@ -1410,23 +1411,10 @@ export default function ManagePracticumDataScreen() {
 
           {expandedSeries && (
             <>
-          <Pressable
-            accessibilityRole="button"
+          <BackButton
             accessibilityLabel="Kembali ke daftar pertemuan"
             onPress={() => setExpandedSeriesId(null)}
-            style={({ pressed }) => [
-              styles.closeDetailButton,
-              {
-                alignSelf: 'flex-start',
-                backgroundColor: theme.glassInput,
-                borderColor: theme.glassBorder,
-              },
-              pressed && styles.pressedRow,
-            ]}>
-            <ThemedText type="smallBold" style={{ color: theme.primary }}>
-              ‹ Kembali
-            </ThemedText>
-          </Pressable>
+          />
 
             <ThemedView
               type="backgroundElement"
@@ -1508,23 +1496,10 @@ export default function ManagePracticumDataScreen() {
 
           {expandedSchedule && (
             <>
-          <Pressable
-            accessibilityRole="button"
+          <BackButton
             accessibilityLabel="Kembali ke daftar pertemuan"
             onPress={() => setExpandedSeriesId(null)}
-            style={({ pressed }) => [
-              styles.closeDetailButton,
-              {
-                alignSelf: 'flex-start',
-                backgroundColor: theme.glassInput,
-                borderColor: theme.glassBorder,
-              },
-              pressed && styles.pressedRow,
-            ]}>
-            <ThemedText type="smallBold" style={{ color: theme.primary }}>
-              ‹ Kembali
-            </ThemedText>
-          </Pressable>
+          />
 
             <ThemedView
               type="backgroundElement"
@@ -1607,6 +1582,7 @@ export default function ManagePracticumDataScreen() {
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled">
           <DashboardCapsule
+            variant="page"
             title="Kelola Data Praktikum"
             subtitle="Lihat Lab dan peserta dari Aslab, serta pindahkan pertemuan jika diperlukan."
             showGreeting={false}
@@ -2461,12 +2437,6 @@ const styles = StyleSheet.create({
   dropdownScroll: {
     flexShrink: 1,
     maxHeight: 280,
-  },
-  closeDetailButton: {
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.one,
-    borderRadius: 999,
-    borderWidth: 1,
   },
   timeDropdownListContent: {
     padding: Spacing.two,

@@ -11,6 +11,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AslabHeader, AslabTokens } from '@/components/aslab-ui';
+import { PaginatedCards } from '@/components/paginated-cards';
 import { StyledSearchBar } from '@/components/styled-search-bar';
 import { ThemedText } from '@/components/themed-text';
 import { Fonts, Spacing } from '@/constants/theme';
@@ -210,45 +211,51 @@ export default function AslabAnggotaScreen() {
               </ThemedText>
             </View>
           ) : (
-            visibleMembers.map((member) => {
-              const group = groupsById.get(member.labGroupId);
-              return (
-                <View key={member.id} style={styles.memberCard}>
-                  <View style={styles.avatar}>
-                    <ThemedText style={styles.avatarText}>
-                      {member.name.trim().charAt(0).toLocaleUpperCase() || '?'}
-                    </ThemedText>
-                  </View>
-                  <View style={styles.memberDetails}>
-                    <View style={styles.memberTitleRow}>
-                      <ThemedText style={styles.memberName} numberOfLines={1}>
-                        {member.name || 'Nama belum tersedia'}
+            <PaginatedCards
+              key={`${roleFilter}:${normalizeText(searchQuery)}`}
+              items={visibleMembers}
+              keyExtractor={(member) => member.id}
+              pageSize={10}
+              renderItem={(member) => {
+                const group = groupsById.get(member.labGroupId);
+                return (
+                  <View style={styles.memberCard}>
+                    <View style={styles.avatar}>
+                      <ThemedText style={styles.avatarText}>
+                        {member.name.trim().charAt(0).toLocaleUpperCase() || '?'}
                       </ThemedText>
-                      <View
-                        style={[
-                          styles.rolePill,
-                          member.role === 'asprak' && styles.asprakPill,
-                        ]}>
-                        <ThemedText
-                          style={[
-                            styles.roleText,
-                            member.role === 'asprak' && styles.asprakText,
-                          ]}>
-                          {ROLE_LABELS[member.role]}
-                        </ThemedText>
-                      </View>
                     </View>
-                    <ThemedText style={styles.identityNumber}>
-                      {member.identityNumber || 'NIM tidak tersedia'}
-                    </ThemedText>
-                    <ThemedText style={styles.memberLocation} numberOfLines={2}>
-                      {member.course} · Kelas {group?.className ?? '-'} ·{' '}
-                      {group?.name ?? 'Lab tidak ditemukan'}
-                    </ThemedText>
+                    <View style={styles.memberDetails}>
+                      <View style={styles.memberTitleRow}>
+                        <ThemedText style={styles.memberName} numberOfLines={1}>
+                          {member.name || 'Nama belum tersedia'}
+                        </ThemedText>
+                        <View
+                          style={[
+                            styles.rolePill,
+                            member.role === 'asprak' && styles.asprakPill,
+                          ]}>
+                          <ThemedText
+                            style={[
+                              styles.roleText,
+                              member.role === 'asprak' && styles.asprakText,
+                            ]}>
+                            {ROLE_LABELS[member.role]}
+                          </ThemedText>
+                        </View>
+                      </View>
+                      <ThemedText style={styles.identityNumber}>
+                        {member.identityNumber || 'NIM tidak tersedia'}
+                      </ThemedText>
+                      <ThemedText style={styles.memberLocation} numberOfLines={2}>
+                        {member.course} · Kelas {group?.className ?? '-'} ·{' '}
+                        {group?.name ?? 'Lab tidak ditemukan'}
+                      </ThemedText>
+                    </View>
                   </View>
-                </View>
-              );
-            })
+                );
+              }}
+            />
           )}
         </ScrollView>
       </SafeAreaView>

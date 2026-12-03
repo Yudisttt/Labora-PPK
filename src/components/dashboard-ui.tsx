@@ -35,6 +35,46 @@ export type DashboardTab = {
   onPress: () => void;
 };
 
+export function PageHeaderCard({
+  title,
+  subtitle,
+  compact = false,
+  style,
+}: {
+  title: string;
+  subtitle: string;
+  compact?: boolean;
+  style?: ViewStyle;
+}) {
+  const theme = useTheme();
+
+  return (
+    <View
+      style={[
+        dashboardStyles.titleCard,
+        {
+          paddingHorizontal: Spacing.four,
+          backgroundColor: theme.glassGreen,
+          backgroundImage: `linear-gradient(135deg, ${theme.moss} 0%, #40502C 88%)`,
+          borderColor: theme.glassBorderHighlight,
+          shadowColor: theme.primary,
+          ...(Platform.OS === 'web'
+            ? ({ backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' } as object)
+            : {}),
+        },
+        compact && dashboardStyles.compactPageTitleCard,
+        style,
+      ]}>
+      <ThemedText style={[dashboardStyles.title, { color: theme.primaryText }]}>
+        {title}
+      </ThemedText>
+      <ThemedText style={[dashboardStyles.subtitle, { color: theme.primaryText }]}>
+        {subtitle}
+      </ThemedText>
+    </View>
+  );
+}
+
 export function DashboardCapsule({
   title,
   subtitle,
@@ -45,6 +85,7 @@ export function DashboardCapsule({
   tone = 'default',
   showGreeting = true,
   backAction,
+  variant = 'home',
   style,
   statsContainerStyle,
   statStyle,
@@ -58,11 +99,13 @@ export function DashboardCapsule({
   tone?: 'default' | 'light' | 'pastel';
   showGreeting?: boolean;
   backAction?: { label: string; onPress: () => void };
+  variant?: 'home' | 'page';
   style?: ViewStyle;
   statsContainerStyle?: ViewStyle;
   statStyle?: ViewStyle;
 }) {
   const theme = useTheme();
+  const isPageHeader = variant === 'page';
   const isPastel = tone === 'pastel';
   const sweepBase = isPastel ? '#FAF7F2' : tone === 'light' ? '#64714C' : '#40502C';
   const sweepHighlight = isPastel ? '#FFFFFF' : tone === 'light' ? '#ADB598' : '#919B6E';
@@ -115,16 +158,15 @@ export function DashboardCapsule({
     },
   ];
 
-  return (
-    <SweepingHeader baseColor={sweepBase} highlightColor={sweepHighlight}>
-      <View
+  const content = (
+    <View
       style={[
-        dashboardStyles.capsule,
-        {
+        isPageHeader ? dashboardStyles.pageContainer : dashboardStyles.capsule,
+        !isPageHeader && {
           backgroundColor: 'transparent',
           borderColor: 'transparent',
         },
-        !showGreeting && { paddingTop: Spacing.four + Spacing.one },
+        !isPageHeader && !showGreeting && { paddingTop: Spacing.four + Spacing.one },
         style,
       ]}>
       {showGreeting ? <RoleSwitcher /> : null}
@@ -136,39 +178,40 @@ export function DashboardCapsule({
           style={({ pressed }) => [
             dashboardStyles.backAction,
             {
-              backgroundColor: 'rgba(255,255,255,0.42)',
-              borderColor: isPastel ? 'rgba(53,64,36,0.24)' : theme.glassBorderHighlight,
+              backgroundColor: '#FFFFFF',
+              borderColor: 'rgba(53,64,36,0.14)',
             },
             pressed && dashboardStyles.pressed,
           ]}>
-          <Ionicons name="arrow-back" size={19} color={headerTextColor} />
-          <ThemedText type="smallBold" style={{ color: headerTextColor }}>Kembali</ThemedText>
+          <Ionicons name="chevron-back" size={18} color={theme.primary} />
         </Pressable>
       ) : null}
-      <View
-        style={[
-          dashboardStyles.titleCard,
-          tone === 'light' && dashboardStyles.titleCardInset,
-          {
-            backgroundColor: isPastel ? 'rgba(240, 230, 216, 0.36)' : theme.glassGreen,
-            backgroundImage: isPastel
-              ? 'linear-gradient(135deg, rgba(240, 230, 216, 0.5) 0%, rgba(229, 215, 196, 0.24) 88%)'
-              : `linear-gradient(135deg, ${theme.moss} 0%, ${sweepBase} 88%)`,
-            borderColor: isPastel ? 'rgba(200, 185, 149, 0.58)' : theme.glassBorderHighlight,
-            ...(Platform.OS === 'web'
-              ? ({ backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' } as object)
-              : {}),
-          },
-        ]}>
-        <ThemedText
-          style={[dashboardStyles.title, { color: headerTextColor }]}>
-          {title}
-        </ThemedText>
-        <ThemedText
-          style={[dashboardStyles.subtitle, { color: headerTextColor }]}>
-          {subtitle}
-        </ThemedText>
-      </View>
+      {isPageHeader ? (
+        <PageHeaderCard title={title} subtitle={subtitle} />
+      ) : (
+        <View
+          style={[
+            dashboardStyles.titleCard,
+            tone === 'light' && dashboardStyles.titleCardInset,
+            {
+              backgroundColor: isPastel ? 'rgba(240, 230, 216, 0.36)' : theme.glassGreen,
+              backgroundImage: isPastel
+                ? 'linear-gradient(135deg, rgba(240, 230, 216, 0.5) 0%, rgba(229, 215, 196, 0.24) 88%)'
+                : `linear-gradient(135deg, ${theme.moss} 0%, ${sweepBase} 88%)`,
+              borderColor: isPastel ? 'rgba(200, 185, 149, 0.58)' : theme.glassBorderHighlight,
+              ...(Platform.OS === 'web'
+                ? ({ backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' } as object)
+                : {}),
+            },
+          ]}>
+          <ThemedText style={[dashboardStyles.title, { color: headerTextColor }]}>
+            {title}
+          </ThemedText>
+          <ThemedText style={[dashboardStyles.subtitle, { color: headerTextColor }]}>
+            {subtitle}
+          </ThemedText>
+        </View>
+      )}
 
       {actions.length > 0 ? (
         <View style={dashboardStyles.actions}>
@@ -288,8 +331,15 @@ export function DashboardCapsule({
         </ThemedText>
       ) : null}
       </View>
-    </SweepingHeader>
   );
+
+  return isPageHeader
+    ? content
+    : (
+      <SweepingHeader baseColor={sweepBase} highlightColor={sweepHighlight}>
+        {content}
+      </SweepingHeader>
+    );
 }
 
 const SWEEP_PATH = 'M0 0 L100 0 L100 100 C100 94.2 96.3 90.4 75 90.1 L12.9 91.7 C4.1 92.2 0 87.8 0 82.7 Z';
@@ -451,6 +501,18 @@ const dashboardStyles = StyleSheet.create({
   titleCardInset: {
     paddingHorizontal: Spacing.four,
   },
+  compactPageTitleCard: {
+    minHeight: 76,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    borderTopRightRadius: 36,
+    borderBottomLeftRadius: 36,
+    gap: 4,
+  },
+  pageContainer: {
+    width: '100%',
+    gap: Spacing.three,
+  },
   title: {
     fontFamily: Fonts.bold,
     fontSize: 22,
@@ -495,13 +557,17 @@ const dashboardStyles = StyleSheet.create({
   },
   backAction: {
     alignSelf: 'flex-start',
-    minHeight: 40,
-    flexDirection: 'row',
+    width: 40,
+    height: 40,
     alignItems: 'center',
-    gap: Spacing.one,
-    paddingHorizontal: Spacing.three,
+    justifyContent: 'center',
     borderRadius: 20,
     borderWidth: 1,
+    shadowColor: '#242B18',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    elevation: 3,
   },
   action: {
     minHeight: 44,

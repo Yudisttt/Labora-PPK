@@ -101,8 +101,10 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     minWidth: 0,
+    width: 0,
     paddingHorizontal: 10,
     paddingVertical: Platform.OS === 'ios' ? 10 : 8,
+    backgroundColor: 'transparent',
     fontFamily: Fonts.regular,
     fontSize: 14,
     color: '#242B18',

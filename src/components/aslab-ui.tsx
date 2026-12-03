@@ -12,8 +12,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BackButton } from '@/components/back-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { PageHeaderCard } from '@/components/dashboard-ui';
 import { Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/state/auth-context';
@@ -184,53 +186,33 @@ export function AslabHeader({
 
   if (variant === 'page') {
     return (
-      <View style={[styles.pageHeader, style]}>
-        {onBack ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Kembali"
-            onPress={onBack}
-            style={({ pressed }) => [
-              styles.circleIconBtn,
-              pressed && styles.pressed,
-            ]}>
-            <Ionicons name="chevron-back" size={20} color={AslabTokens.ink} />
-          </Pressable>
-        ) : (
-          <View style={styles.headerBadgeIcon}>
-            <Ionicons name="flask-outline" size={19} color={AslabTokens.primary} />
-          </View>
-        )}
+      <>
+        <View style={[styles.pageHeader, style]}>
+          {onBack ? (
+            <BackButton onPress={onBack} />
+          ) : (
+            <View style={styles.pageHeaderSpacer} />
+          )}
 
-        <View style={styles.flex}>
-          <ThemedText style={styles.pageTitle} numberOfLines={1}>
-            {title}
-          </ThemedText>
-          {subtitle ? (
-            <ThemedText style={styles.pageSubtitle} numberOfLines={1}>
-              {subtitle}
-            </ThemedText>
-          ) : null}
+          {rightSlot ?? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Akun Aslab"
+              onPress={() => setAccountOpen(true)}
+              style={({ pressed }) => [
+                styles.circleIconBtn,
+                pressed && styles.pressed,
+              ]}>
+              <Ionicons name="person-outline" size={18} color={AslabTokens.ink} />
+            </Pressable>
+          )}
         </View>
-
-        {rightSlot ?? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Akun Aslab"
-            onPress={() => setAccountOpen(true)}
-            style={({ pressed }) => [
-              styles.circleIconBtn,
-              pressed && styles.pressed,
-            ]}>
-            <Ionicons name="person-outline" size={18} color={AslabTokens.ink} />
-          </Pressable>
-        )}
-
+        <PageHeaderCard title={title} subtitle={subtitle ?? ''} />
         <AslabAccountModal
           visible={accountOpen}
           onClose={() => setAccountOpen(false)}
         />
-      </View>
+      </>
     );
   }
 
@@ -502,28 +484,11 @@ const styles = StyleSheet.create({
   pageHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.two + 2,
+    justifyContent: 'space-between',
     paddingTop: Spacing.one,
   },
-  pageTitle: {
-    fontFamily: Fonts.bold,
-    fontSize: 19,
-    lineHeight: 24,
-    color: AslabTokens.ink,
-  },
-  pageSubtitle: {
-    fontFamily: Fonts.regular,
-    fontSize: 12,
-    lineHeight: 16,
-    color: AslabTokens.inkMuted,
-  },
-  headerBadgeIcon: {
+  pageHeaderSpacer: {
     width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: AslabTokens.surfaceSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   circleIconBtn: {
     width: 40,

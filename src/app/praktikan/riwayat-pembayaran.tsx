@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { router } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BackButton } from '@/components/back-button';
+import { PageHeaderCard } from '@/components/dashboard-ui';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -54,16 +56,11 @@ export default function PaymentHistoryScreen() {
       <SafeAreaView style={styles.screen} edges={['top']}>
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
           <View style={styles.header}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.back()}
-              style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
-              <ThemedText type="smallBold" style={{ color: theme.primary }}>Kembali</ThemedText>
-            </Pressable>
-            <ThemedText type="title">Riwayat Pembayaran</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              Transaksi tersimpan dan diperbarui otomatis dari backend.
-            </ThemedText>
+            <BackButton onPress={() => router.back()} />
+            <PageHeaderCard
+              title="Riwayat Pembayaran"
+              subtitle="Transaksi tersimpan dan diperbarui otomatis dari backend."
+            />
           </View>
 
           {isLoading || userHistory?.loading ? (
@@ -131,7 +128,6 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
   },
   header: { gap: Spacing.two },
-  backButton: { alignSelf: 'flex-start', paddingVertical: Spacing.one },
   pressed: { opacity: 0.7 },
   center: { alignItems: 'center', paddingVertical: Spacing.six, gap: Spacing.two },
   notice: { padding: Spacing.four, borderRadius: 18, gap: Spacing.two },

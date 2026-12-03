@@ -40,7 +40,12 @@ export default function PraktikanNotifikasiScreen() {
     <ThemedView style={[styles.screen, { backgroundColor: theme.background }]}>
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 100 }]}>
-          <DashboardCapsule title="Pemberitahuan" subtitle="Kabar sesi, perubahan jadwal, dan keputusan pengajuan izin." showGreeting={false} />
+          <DashboardCapsule
+            variant="page"
+            title="Pemberitahuan"
+            subtitle="Kabar sesi, perubahan jadwal, dan keputusan pengajuan izin."
+            showGreeting={false}
+          />
           {loading ? (
             <ActivityIndicator style={styles.state} color={theme.primary} />
           ) : error ? (

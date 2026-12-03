@@ -155,9 +155,9 @@ export default function AjukanIzinScreen() {
             contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 95 }]}
             keyboardShouldPersistTaps="handled">
             <DashboardCapsule
+              variant="page"
               title="Ajukan Izin Baru"
               subtitle="Pilih sesi praktikum dan jelaskan alasan ketidakhadiranmu."
-              tone="light"
               stats={[]}
               backAction={{ label: 'Kembali', onPress: () => router.replace('/praktikan/izin') }}
             />

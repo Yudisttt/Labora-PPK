@@ -17,6 +17,7 @@ import {
 
 import { AslabTokens } from '@/components/aslab-ui';
 import { DashboardCapsule } from '@/components/dashboard-ui';
+import { PaginatedCards } from '@/components/paginated-cards';
 import { StyledSearchBar } from '@/components/styled-search-bar';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -1464,9 +1465,16 @@ export default function AslabLaboratoriumScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           <DashboardCapsule
+            variant="page"
             title="Manajemen Laboratorium"
             subtitle="Kelola lab kelas, anggota & ruang presensi"
+            showGreeting={false}
             stats={[]}
+            backAction={{
+              label: 'Kembali ke Dashboard',
+              onPress: () =>
+                router.canGoBack() ? router.back() : router.replace('/aslab/dashboard'),
+            }}
           />
 
           {toastMessage ? (
@@ -1589,9 +1597,14 @@ export default function AslabLaboratoriumScreen() {
                   </ThemedText>
                 </View>
               ) : (
-                <View style={styles.list}>
-                  {groupedLabGroups.map((courseEntry) => (
-                    <View key={courseEntry.course} style={styles.courseBlock}>
+                <PaginatedCards
+                  key={courseFilter}
+                  items={groupedLabGroups}
+                  keyExtractor={(courseEntry) => courseEntry.course}
+                  pageSize={10}
+                  style={styles.list}
+                  renderItem={(courseEntry) => (
+                    <View style={styles.courseBlock}>
                       <View style={styles.courseHeaderBar}>
                         <ThemedText style={styles.courseTitle}>
                           {courseEntry.course}
@@ -1656,18 +1669,14 @@ export default function AslabLaboratoriumScreen() {
                         </View>
                       ))}
                     </View>
-                  ))}
-                </View>
+                  )}
+                />
               )}
             </>
           ) : (
             <>
               <View style={styles.headingBlock}>
                 <ThemedText style={styles.heading}>Lokasi & Radius Presensi</ThemedText>
-                <ThemedText style={styles.subheading}>
-                  Dipakai untuk memvalidasi radius presensi praktikan sesuai ruang pada
-                  jadwal praktikum.
-                </ThemedText>
               </View>
 
               <View style={styles.toolbarRow}>
@@ -1707,9 +1716,14 @@ export default function AslabLaboratoriumScreen() {
                   </ThemedText>
                 </View>
               ) : (
-                <View style={styles.list}>
-                  {filteredRooms.map((room) => (
-                    <View key={room.id} style={styles.roomCard}>
+                <PaginatedCards
+                  key={courseFilter}
+                  items={filteredRooms}
+                  keyExtractor={(room) => room.id}
+                  pageSize={10}
+                  style={styles.list}
+                  renderItem={(room) => (
+                    <View style={styles.roomCard}>
                       <View style={styles.roomTopRow}>
                         <View style={styles.roomIconBox}>
                           <Ionicons
@@ -1772,8 +1786,8 @@ export default function AslabLaboratoriumScreen() {
                         </Pressable>
                       </View>
                     </View>
-                  ))}
-                </View>
+                  )}
+                />
               )}
             </>
           )}
@@ -4180,7 +4194,7 @@ const styles = StyleSheet.create({
     maxWidth: 480,
     alignSelf: 'center',
     paddingHorizontal: Spacing.three,
-    paddingTop: Spacing.three,
+    paddingTop: Spacing.two,
     gap: Spacing.three,
   },
   toast: {
@@ -4260,12 +4274,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 24,
     color: AslabTokens.ink,
-  },
-  subheading: {
-    fontFamily: Fonts.regular,
-    fontSize: 12,
-    lineHeight: 17,
-    color: AslabTokens.inkMuted,
   },
   toolbarRow: {
     flexDirection: 'row',

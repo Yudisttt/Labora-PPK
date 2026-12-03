@@ -77,6 +77,7 @@ export default function AslabDashboardScreen() {
 
   const [activeOverview, setActiveOverview] = useState<OverviewTab>('kegiatan');
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>('all');
+  const [activityFilterMenuOpen, setActivityFilterMenuOpen] = useState(false);
   const [period, setPeriod] = useState<PeriodKey>('minggu');
   const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -248,6 +249,24 @@ export default function AslabDashboardScreen() {
     });
     return counts;
   }, [perLab]);
+
+  const activityFilterOptions: {
+    key: ActivityFilter;
+    label: string;
+    count: number;
+  }[] = [
+    { key: 'all', label: 'Semua', count: perLab.length },
+    { key: 'berlangsung', label: 'Berlangsung', count: activitySummary.berlangsung },
+    { key: 'menunggu', label: 'Menunggu', count: activitySummary.menunggu },
+    { key: 'terjadwal', label: 'Terjadwal', count: activitySummary.terjadwal },
+    {
+      key: 'selesai',
+      label: 'Selesai',
+      count: activitySummary.selesai + activitySummary['tanpa-jadwal'],
+    },
+  ];
+  const activeActivityFilterLabel =
+    activityFilterOptions.find((option) => option.key === activityFilter)?.label ?? 'Semua';
 
   const filteredLabs = useMemo(() => {
     if (activityFilter === 'all') return perLab;
@@ -488,7 +507,7 @@ export default function AslabDashboardScreen() {
               <StyledSearchBar
                 value={searchQuery}
                 onChangeText={setSearchQuery}
-                placeholder="Cari lab atau mata kuliah"
+                placeholder="Cari lab/matkul"
                 style={styles.flex}
               />
 
@@ -496,7 +515,10 @@ export default function AslabDashboardScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={`Filter periode: ${periodRange.label}`}
                 accessibilityState={{ expanded: periodMenuOpen }}
-                onPress={() => setPeriodMenuOpen(true)}
+                onPress={() => {
+                  setActivityFilterMenuOpen(false);
+                  setPeriodMenuOpen(true);
+                }}
                 style={({ pressed }) => [
                   styles.periodPill,
                   period !== 'semua' && styles.periodPillActive,
@@ -547,7 +569,10 @@ export default function AslabDashboardScreen() {
                     key={tab.key}
                     accessibilityRole="tab"
                     accessibilityState={{ selected: active }}
-                    onPress={() => setActiveOverview(tab.key)}
+                    onPress={() => {
+                      setActiveOverview(tab.key);
+                      setActivityFilterMenuOpen(false);
+                    }}
                     style={[
                       styles.segmentTab,
                       active && styles.segmentTabActive,
@@ -572,59 +597,6 @@ export default function AslabDashboardScreen() {
 
             {activeOverview === 'kegiatan' ? (
               <View style={styles.tabBody}>
-                {/* Filter status kompak */}
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.filterStrip}>
-                  {(
-                    [
-                      { key: 'all', label: 'Semua', count: perLab.length },
-                      {
-                        key: 'berlangsung',
-                        label: 'Berlangsung',
-                        count: activitySummary.berlangsung,
-                      },
-                      {
-                        key: 'menunggu',
-                        label: 'Menunggu',
-                        count: activitySummary.menunggu,
-                      },
-                      {
-                        key: 'terjadwal',
-                        label: 'Terjadwal',
-                        count: activitySummary.terjadwal,
-                      },
-                      {
-                        key: 'selesai',
-                        label: 'Selesai',
-                        count:
-                          activitySummary.selesai + activitySummary['tanpa-jadwal'],
-                      },
-                    ] as { key: ActivityFilter; label: string; count: number }[]
-                  ).map((chip) => {
-                    const active = activityFilter === chip.key;
-                    return (
-                      <Pressable
-                        key={chip.key}
-                        accessibilityRole="button"
-                        onPress={() => setActivityFilter(chip.key)}
-                        style={[
-                          styles.filterPill,
-                          active && styles.filterPillActive,
-                        ]}>
-                        <ThemedText
-                          style={[
-                            styles.filterPillText,
-                            active && styles.filterPillTextActive,
-                          ]}>
-                          {chip.label} ({chip.count})
-                        </ThemedText>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-
                 {perLab.length === 0 ? (
                   <EmptyOverviewCard
                     title="Belum ada laboratorium"
@@ -994,6 +966,77 @@ export default function AslabDashboardScreen() {
             </ThemedText>
           ) : null}
         </ScrollView>
+
+        {activeOverview === 'kegiatan' ? (
+          <View
+            pointerEvents="box-none"
+            style={[
+              styles.activityFilterFloating,
+              { bottom: Math.max(insets.bottom, 14) + 88 },
+            ]}>
+            {activityFilterMenuOpen ? (
+              <View style={styles.activityFilterMenu}>
+                {activityFilterOptions.map((option) => {
+                  const active = activityFilter === option.key;
+                  return (
+                    <Pressable
+                      key={option.key}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${option.label}, ${option.count} laboratorium`}
+                      accessibilityState={{ selected: active }}
+                      onPress={() => {
+                        setActivityFilter(option.key);
+                        setActivityFilterMenuOpen(false);
+                      }}
+                      style={({ pressed }) => [
+                        styles.activityFilterOption,
+                        active && styles.activityFilterOptionActive,
+                        pressed && styles.pressed,
+                      ]}>
+                      <Ionicons
+                        name="filter-outline"
+                        size={14}
+                        color={active ? '#FFFFFF' : AslabTokens.primary}
+                      />
+                      <ThemedText
+                        numberOfLines={1}
+                        style={[
+                          styles.activityFilterOptionText,
+                          active && styles.activityFilterOptionTextActive,
+                        ]}>
+                        {option.label} ({option.count})
+                      </ThemedText>
+                      {active ? (
+                        <Ionicons name="checkmark" size={15} color="#FFFFFF" />
+                      ) : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                activityFilterMenuOpen
+                  ? 'Tutup filter status'
+                  : `Filter status: ${activeActivityFilterLabel}`
+              }
+              accessibilityState={{ expanded: activityFilterMenuOpen }}
+              onPress={() => setActivityFilterMenuOpen((open) => !open)}
+              style={({ pressed }) => [
+                styles.activityFilterFab,
+                activityFilter !== 'all' && styles.activityFilterFabActive,
+                pressed && styles.pressed,
+              ]}>
+              <Ionicons
+                name={activityFilterMenuOpen ? 'close' : 'filter-outline'}
+                size={21}
+                color="#FFFFFF"
+              />
+            </Pressable>
+          </View>
+        ) : null}
 
         {/* Dropdown filter periode (SRS-40) */}
         <Modal
@@ -1610,30 +1653,64 @@ const styles = StyleSheet.create({
   tabBody: {
     gap: Spacing.two + 2,
   },
-  filterStrip: {
+  activityFilterFloating: {
+    position: 'absolute',
+    right: Spacing.three,
+    zIndex: 10,
+    alignItems: 'flex-end',
     gap: Spacing.two,
-    paddingVertical: 2,
   },
-  filterPill: {
-    backgroundColor: AslabTokens.surface,
-    paddingHorizontal: 13,
-    paddingVertical: 7,
+  activityFilterMenu: {
+    alignItems: 'flex-end',
+    gap: Spacing.one,
+  },
+  activityFilterOption: {
+    minWidth: 156,
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.three,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: AslabTokens.borderSubtle,
+    borderColor: 'rgba(213, 200, 171, 0.8)',
+    backgroundColor: 'rgba(248, 243, 231, 0.96)',
+    shadowColor: '#242B18',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 9,
+    elevation: 5,
   },
-  filterPillActive: {
-    backgroundColor: AslabTokens.surfaceSoft,
+  activityFilterOptionActive: {
     borderColor: AslabTokens.primary,
+    backgroundColor: AslabTokens.primary,
   },
-  filterPillText: {
-    fontFamily: Fonts.medium,
+  activityFilterOptionText: {
+    flex: 1,
+    fontFamily: Fonts.semiBold,
     fontSize: 11,
-    color: AslabTokens.inkMuted,
+    color: AslabTokens.ink,
   },
-  filterPillTextActive: {
-    fontFamily: Fonts.bold,
-    color: AslabTokens.primary,
+  activityFilterOptionTextActive: {
+    color: '#FFFFFF',
+  },
+  activityFilterFab: {
+    width: 52,
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 26,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.82)',
+    backgroundColor: AslabTokens.primary,
+    shadowColor: '#242B18',
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.24,
+    shadowRadius: 10,
+    elevation: 8,
+  },
+  activityFilterFabActive: {
+    backgroundColor: AslabTokens.ink,
   },
   cardList: {
     gap: Spacing.two + 2,
