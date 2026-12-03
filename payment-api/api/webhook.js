@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { FieldValue } from 'firebase-admin/firestore';
 
 import { getDatabase } from '../lib/firebase.js';
@@ -82,6 +83,9 @@ export default async function handler(request, response) {
   }
 
   const orderId = notification.order_id;
+  if (orderId.startsWith('labora-fine-')) {
+    return handleFineNotification(response, notification, orderId, statusServerKey);
+  }
   if (!orderId.startsWith('labora-test-')) {
     return sendJson(response, 200, { received: true, ignored: true });
   }
@@ -168,5 +172,117 @@ export default async function handler(request, response) {
     });
   }
 
+  return sendJson(response, 200, { received: true });
+}
+
+async function handleFineNotification(response, notification, orderId, statusServerKey) {
+  let db;
+  let payment;
+  try {
+    db = getDatabase();
+    const matches = await db.collection('paymentTransactions')
+      .where('orderId', '==', orderId)
+      .limit(1)
+      .get();
+    if (matches.empty) {
+      return sendJson(response, 404, { error: 'Payment transaction not found.' });
+    }
+    payment = { id: matches.docs[0].id, ...matches.docs[0].data() };
+  } catch (error) {
+    console.error('[payment-webhook] Could not read fine transaction', {
+      code: getSafeErrorCode(error),
+    });
+    return sendJson(response, 503, { error: 'Could not read payment transaction.' });
+  }
+
+  let verifiedStatus;
+  try {
+    verifiedStatus = await fetchSandboxStatus(orderId, statusServerKey);
+  } catch (error) {
+    console.error('[payment-webhook] Could not verify fine payment status', {
+      message: error instanceof Error ? error.message : 'unknown',
+    });
+    return sendJson(response, 503, { error: 'Could not verify Midtrans status.' });
+  }
+
+  const verifiedAmount = Number(verifiedStatus.gross_amount);
+  if (
+    verifiedStatus.order_id !== orderId ||
+    !Number.isFinite(verifiedAmount) ||
+    verifiedAmount !== payment.amount ||
+    notification.status_code !== String(verifiedStatus.status_code) ||
+    verifiedStatus.currency !== 'IDR'
+  ) {
+    return sendJson(response, 400, { error: 'Notification does not match transaction.' });
+  }
+
+  const nextStatus = mapMidtransStatus(verifiedStatus);
+  if (!nextStatus || nextStatus === 'refunded') {
+    return sendJson(response, 200, { received: true, ignored: true });
+  }
+
+  const transactionRef = db.collection('paymentTransactions').doc(payment.id);
+  const fineRef = db.collection('lateFines').doc(payment.attendanceId);
+  try {
+    await db.runTransaction(async (transaction) => {
+      const [transactionSnapshot, fineSnapshot] = await Promise.all([
+        transaction.get(transactionRef),
+        transaction.get(fineRef),
+      ]);
+      if (!transactionSnapshot.exists || !fineSnapshot.exists) {
+        throw new Error('Payment transaction or fine is missing.');
+      }
+
+      const current = transactionSnapshot.data();
+      const fine = fineSnapshot.data();
+      const finalStatus = current.status === 'success' ? 'success' : nextStatus;
+      const changed = current.status !== finalStatus;
+      transaction.update(transactionRef, {
+        status: finalStatus,
+        midtransStatus: verifiedStatus.transaction_status,
+        midtransTransactionId: verifiedStatus.transaction_id ?? null,
+        paymentType: verifiedStatus.payment_type ?? null,
+        ...(typeof verifiedStatus.transaction_time === 'string'
+          ? { midtransTransactionTime: verifiedStatus.transaction_time }
+          : {}),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      if (fine.status !== 'waived') {
+        transaction.update(fineRef, {
+          paymentStatus: finalStatus,
+          ...(finalStatus === 'success'
+            ? { status: 'paid', paidAt: FieldValue.serverTimestamp() }
+            : { status: 'unpaid' }),
+          ...(finalStatus !== 'pending' && fine.activeTransactionId === payment.id
+            ? { activeTransactionId: FieldValue.delete() }
+            : {}),
+        });
+      } else if (finalStatus === 'success') {
+        transaction.update(transactionRef, { reviewRequired: true });
+      }
+      if (changed && (finalStatus === 'success' || finalStatus === 'failed')) {
+        const succeeded = finalStatus === 'success';
+        const notificationRef = db.collection('users')
+          .doc(payment.userId)
+          .collection('notifications')
+          .doc(`payment_${payment.id}_${finalStatus}`);
+        transaction.set(notificationRef, {
+          title: succeeded ? 'Pembayaran berhasil' : 'Pembayaran gagal',
+          body: succeeded
+            ? `Pembayaran denda sebesar Rp${payment.amount.toLocaleString('id-ID')} berhasil diverifikasi.`
+            : 'Pembayaran denda gagal atau kedaluwarsa. Kamu dapat mencoba kembali dari halaman pembayaran.',
+          type: succeeded ? 'payment_success' : 'payment_failed',
+          destination: 'praktikan/pembayaran',
+          createdAt: FieldValue.serverTimestamp(),
+        });
+      }
+    });
+  } catch (error) {
+    console.error('[payment-webhook] Could not update fine payment', {
+      code: getSafeErrorCode(error),
+    });
+    return sendJson(response, 503, { error: 'Could not update fine payment.' });
+  }
   return sendJson(response, 200, { received: true });
 }

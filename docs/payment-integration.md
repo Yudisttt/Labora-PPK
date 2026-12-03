@@ -1,52 +1,57 @@
-# Payment integration status
+# Payment integration
 
-## Current implementation
+## Current flow
 
-The payment feature currently contains client-side contracts and presentation
-helpers only:
+- `attendance-worker/` creates `lateFines/{attendanceId}` when a late
+  attendance record creates a fine. It also creates an in-app notification at
+  `users/{userId}/notifications/fine_{attendanceId}`.
+- `src/app/praktikan/pembayaran.tsx` reads the signed-in user's fines and
+  payment transactions from Firestore. It does not create or update payment
+  status itself.
+- `POST /api/v1/fines/{attendanceId}/transactions` in `payment-api/` checks
+  the Firebase ID token, praktikan role, fine ownership and stored amount. It
+  creates a Midtrans Sandbox checkout and records the transaction.
+- `POST /api/webhook` validates Midtrans's signature and current Sandbox
+  status before updating `lateFines` and `paymentTransactions`. Verified
+  success/failure also creates an in-app notification.
 
-- `src/types/payment.ts` defines the expected bill, transaction, checkout, and
-  payment-status types.
-- `src/services/payment-contract.ts` defines the operations a future payment
-  data source must provide.
-- `src/services/payment-checkout.ts` opens an HTTPS checkout URL only when its
-  hostname is an approved Midtrans checkout host. The browser result is not
-  proof that a payment succeeded.
-- `src/utils/payment-format.ts` formats payment amounts, dates, and statuses.
-- `src/app/praktikan/pembayaran.tsx` currently shows a placeholder because no
-  payment data source is connected.
+The mobile app never receives Midtrans secret keys and never decides whether a
+payment succeeded. Returning from the checkout page is not proof of payment.
 
-These types are a provisional client contract. They do not establish the
-Firestore collection names or the final bill schema.
+## Deploying the payment API
 
-## Required backend responsibilities
+Deploy `payment-api/` as a separate Vercel project with `payment-api` as its
+Root Directory. Select `feature/payment-gateway` as its production branch after
+the implementation has been pushed to GitHub. Keep the application project
+separate.
 
-The mobile app must not contain the Midtrans Server Key or signature secret and
-must not write a successful payment status directly to Firestore.
+Set these Vercel environment variables using Sandbox credentials:
 
-A trusted backend must:
+- `FIREBASE_PROJECT_ID`
+- `FIREBASE_CLIENT_EMAIL`
+- `FIREBASE_PRIVATE_KEY`
+- `MIDTRANS_SERVER_KEY` (Sandbox checkout/write key)
+- `MIDTRANS_STATUS_SERVER_KEY` (Sandbox status/read key)
+- `MIDTRANS_SIGNATURE_SECRET_KEY` (Sandbox notification signature secret)
 
-1. Authenticate the caller and authorize access to the requested bill.
-2. Create a Midtrans transaction using the amount from the trusted bill record,
-   not an amount supplied by the client.
-3. Return the transaction identifier and Midtrans redirect URL to the app.
-4. Verify Midtrans's notification signature and validate the notification
-   before changing transaction or bill status.
-5. Persist verified status changes and make them available to the app.
-6. Trigger payment notifications only after the verified state change.
+Set the Midtrans Sandbox notification URL to
+`https://<payment-api-domain>/api/webhook`. Set the app's
+`EXPO_PUBLIC_PAYMENT_API_URL` to `https://<payment-api-domain>` (no `/api`).
+Rebuild/restart the Expo app after changing its environment value.
 
-Returning from the checkout page, closing the browser, or receiving a
-client-side status must never be treated as confirmation of payment.
+Do not put secrets in the repository, app configuration, or chat. Do not
+configure production Midtrans credentials for this flow.
 
-## Decisions needed before connecting data
+## Before testing
 
-- Agree with Andika on the bill document schema and how it references the
-  practitioner, session, and attendance record.
-- Agree on the backend hosting approach before adding endpoint code. Firebase
-  Functions deployment currently requires a billing-enabled Firebase plan;
-  Vercel was discussed as an alternative but has not been selected or set up.
-- Use rotated Midtrans credentials. A credential previously shared in chat
-  must be treated as exposed; do not reuse it.
+1. Confirm the attendance Worker is deployed and its Firebase service account
+   can create `lateFines` and user notification documents.
+2. Confirm the payment API's Firebase service account can read/write
+   `lateFines`, `paymentTransactions`, and `users/{userId}/notifications`.
+3. Confirm Vercel is deploying the payment feature branch, not `main`.
+4. Use an existing unpaid fine owned by the signed-in praktikan.
+5. Complete a Sandbox checkout, then confirm the verified webhook updates the
+   fine, transaction history and in-app notification.
 
-Once these decisions are made, update the provisional types and implement the
-data source and backend against the agreed schema and hosting environment.
+No payment API deployment or Midtrans transaction is performed by this code
+change.

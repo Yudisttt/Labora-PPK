@@ -497,10 +497,11 @@ export function subscribeToLateFinesForUser(
   return onSnapshot(
     query(collection(getFirebaseDb(), 'lateFines'), where('userId', '==', userId)),
     (snapshot) => onData(snapshot.docs.flatMap((item) => {
-      const { amount, status, paymentStatus } = item.data();
+      const { amount, status, paymentStatus, sessionId } = item.data();
       if (typeof amount !== 'number' || !['unpaid', 'paid', 'waived'].includes(status)) return [];
       return [{
         attendanceId: item.id,
+        sessionId: typeof sessionId === 'string' ? sessionId : undefined,
         amount,
         status,
         paymentStatus:

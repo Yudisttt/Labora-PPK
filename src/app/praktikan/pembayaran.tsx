@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,77 +15,16 @@ import {
   type SandboxPaymentTransaction,
 } from '@/services/payment-sandbox';
 import { getFirebaseAuth } from '@/services/firebase';
+import { useApp } from '@/state/app-context';
+import { subscribeToLateFinesForUser } from '@/services/sessions';
+import {
+  createFinePayment,
+  subscribeToPaymentTransactionsForUser,
+} from '@/services/payments';
+import type { LateFine, PaymentTransaction } from '@/types';
 
 type PaymentView = 'bills' | 'history';
 type PreviewStatus = 'unpaid' | 'pending' | 'success' | 'failed';
-
-type PreviewBill = {
-  id: string;
-  session: string;
-  sessionDate: string;
-  issuedDate: string;
-  amount: number;
-  status: 'unpaid' | 'pending';
-  note: string;
-};
-
-type PreviewPayment = {
-  session: string;
-  sessionDate: string;
-  billDate: string;
-  amount: number;
-  transactionTime: string;
-  status: Exclude<PreviewStatus, 'unpaid'>;
-};
-
-// Explicitly illustrative UI data. Replace with server data in the integration phase.
-const PREVIEW_BILLS: PreviewBill[] = [
-  {
-    id: 'DEMO-FINE-001',
-    session: 'Praktikum Pemrograman Web · Pertemuan 04',
-    sessionDate: '12 Nov 2026',
-    issuedDate: '12 Nov 2026',
-    amount: 10_000,
-    status: 'unpaid',
-    note: 'Terlambat presensi · 12 menit',
-  },
-  {
-    id: 'DEMO-FINE-002',
-    session: 'Praktikum Basis Data · Pertemuan 03',
-    sessionDate: '28 Okt 2026',
-    issuedDate: '28 Okt 2026',
-    amount: 10_000,
-    status: 'pending',
-    note: 'Menunggu verifikasi pembayaran',
-  },
-];
-
-const PREVIEW_HISTORY: PreviewPayment[] = [
-  {
-    session: 'Praktikum Jaringan Komputer · Pertemuan 02',
-    sessionDate: '21 Okt 2026',
-    billDate: '21 Okt 2026',
-    amount: 10_000,
-    transactionTime: '21 Okt 2026 · 14.32 WIB',
-    status: 'success',
-  },
-  {
-    session: 'Praktikum Basis Data · Pertemuan 03',
-    sessionDate: '28 Okt 2026',
-    billDate: '28 Okt 2026',
-    amount: 10_000,
-    transactionTime: '28 Okt 2026 · 15.08 WIB',
-    status: 'pending',
-  },
-  {
-    session: 'Praktikum Pemrograman Web · Pertemuan 01',
-    sessionDate: '14 Okt 2026',
-    billDate: '14 Okt 2026',
-    amount: 10_000,
-    transactionTime: '14 Okt 2026 · 16.11 WIB',
-    status: 'failed',
-  },
-];
 
 function getPreviewStatus(status: PreviewStatus) {
   switch (status) {
@@ -149,12 +88,70 @@ function getSandboxStatusAppearance(status: SandboxPaymentTransaction['status'])
 export default function PraktikanPembayaranScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const { getScheduleForSession } = useApp();
   const [activeView, setActiveView] = useState<PaymentView>('bills');
   const [sandboxBusy, setSandboxBusy] = useState(false);
   const [sandboxMessage, setSandboxMessage] = useState<string | null>(null);
   const [sandboxTransactions, setSandboxTransactions] = useState<
     SandboxPaymentTransaction[]
   >([]);
+  const [fines, setFines] = useState<LateFine[]>([]);
+  const [transactions, setTransactions] = useState<PaymentTransaction[]>([]);
+  const [loading, setLoading] = useState(() => Boolean(getFirebaseAuth().currentUser));
+  const [fineBusy, setFineBusy] = useState<string | null>(null);
+  const [fineMessage, setFineMessage] = useState<string | null>(null);
+  const userId = getFirebaseAuth().currentUser?.uid;
+
+  useEffect(() => {
+    if (!userId) {
+      return;
+    }
+    let pending = 2;
+    const markLoaded = () => {
+      pending -= 1;
+      if (pending === 0) setLoading(false);
+    };
+    const unsubscribeFines = subscribeToLateFinesForUser(
+      userId,
+      (items) => {
+        setFines(items);
+        markLoaded();
+      },
+      () => {
+        setFineMessage('Tagihan tidak dapat dimuat. Coba buka kembali halaman.');
+        markLoaded();
+      },
+    );
+    const unsubscribeTransactions = subscribeToPaymentTransactionsForUser(
+      userId,
+      (items) => {
+        setTransactions(items);
+        markLoaded();
+      },
+      () => {
+        setFineMessage('Riwayat pembayaran tidak dapat dimuat.');
+        markLoaded();
+      },
+    );
+    return () => {
+      unsubscribeFines();
+      unsubscribeTransactions();
+    };
+  }, [userId]);
+
+  async function handleFinePayment(fine: LateFine) {
+    setFineBusy(fine.attendanceId);
+    setFineMessage(null);
+    try {
+      const paymentUrl = await createFinePayment(fine.attendanceId);
+      await openMidtransCheckout(paymentUrl);
+      setFineMessage('Pembayaran dibuka. Status akan diperbarui setelah dikonfirmasi.');
+    } catch (error) {
+      setFineMessage(error instanceof Error ? error.message : 'Pembayaran tidak dapat dibuka.');
+    } finally {
+      setFineBusy(null);
+    }
+  }
 
   async function getFirebaseIdToken() {
     const firebaseUser = getFirebaseAuth().currentUser;
@@ -241,10 +238,18 @@ export default function PraktikanPembayaranScreen() {
     );
   }
 
-  function renderBillCard(bill: PreviewBill) {
+  function renderBillCard(bill: LateFine) {
+    const schedule = bill.sessionId
+      ? getScheduleForSession(bill.sessionId)
+      : undefined;
+    const status: PreviewStatus = bill.status === 'paid'
+      ? 'success'
+      : bill.paymentStatus === 'pending'
+        ? 'pending'
+        : 'unpaid';
     return (
       <View
-        key={bill.id}
+        key={bill.attendanceId}
         style={[
           styles.billCard,
           { backgroundColor: theme.glassInput, borderColor: theme.border },
@@ -253,20 +258,16 @@ export default function PraktikanPembayaranScreen() {
           <View style={[styles.billIcon, { backgroundColor: theme.warningSoft }]}>
             <Ionicons name="receipt-outline" size={20} color={theme.warning} />
           </View>
-          {renderPreviewStatus(bill.status)}
+          {renderPreviewStatus(status)}
         </View>
-        <ThemedText type="subtitle">{bill.session}</ThemedText>
+        <ThemedText type="subtitle">Denda keterlambatan presensi</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
-          {bill.note}
+          {schedule ? `${schedule.praktikum} · ${schedule.kelas}` : 'Sesi praktikum'}
         </ThemedText>
         <View style={[styles.detailDivider, { backgroundColor: theme.border }]} />
         <View style={styles.billMetaRow}>
-          <ThemedText type="small" themeColor="textSecondary">Tanggal sesi</ThemedText>
-          <ThemedText type="smallBold">{bill.sessionDate}</ThemedText>
-        </View>
-        <View style={styles.billMetaRow}>
-          <ThemedText type="small" themeColor="textSecondary">Tanggal tagihan</ThemedText>
-          <ThemedText type="smallBold">{bill.issuedDate}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">Status</ThemedText>
+          <ThemedText type="smallBold">{bill.status === 'paid' ? 'Lunas' : bill.status === 'waived' ? 'Dihapus' : 'Belum dibayar'}</ThemedText>
         </View>
         <View style={styles.amountRow}>
           <ThemedText type="smallBold">Nominal denda</ThemedText>
@@ -274,27 +275,26 @@ export default function PraktikanPembayaranScreen() {
             Rp{bill.amount.toLocaleString('id-ID')}
           </ThemedText>
         </View>
+        {bill.status === 'unpaid' && (
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ disabled: true }}
-          disabled
-          style={[styles.payButton, { backgroundColor: theme.primary }]}>
+          disabled={fineBusy === bill.attendanceId || bill.paymentStatus === 'pending'}
+          onPress={() => void handleFinePayment(bill)}
+          style={[styles.payButton, { backgroundColor: theme.primary }, (fineBusy === bill.attendanceId || bill.paymentStatus === 'pending') && styles.disabledButton]}>
           <ThemedText type="smallBold" style={{ color: theme.primaryText }}>
-            Lanjut ke pembayaran
+            {fineBusy === bill.attendanceId ? 'Menyiapkan pembayaran…' : bill.paymentStatus === 'pending' ? 'Menunggu pembayaran' : 'Lanjut ke pembayaran'}
           </ThemedText>
           <Ionicons name="arrow-forward" size={17} color={theme.primaryText} />
         </Pressable>
-        <ThemedText type="small" themeColor="textSecondary" style={styles.previewHint}>
-          Checkout tagihan akan dihubungkan pada tahap integrasi berikutnya.
-        </ThemedText>
+        )}
       </View>
     );
   }
 
-  function renderHistoryCard(payment: PreviewPayment) {
+  function renderHistoryCard(payment: PaymentTransaction) {
     return (
       <View
-        key={`${payment.session}-${payment.transactionTime}`}
+        key={payment.id}
         style={[
           styles.historyCard,
           { backgroundColor: theme.glassInput, borderColor: theme.border },
@@ -302,19 +302,19 @@ export default function PraktikanPembayaranScreen() {
         <View style={styles.billCardHeading}>
           {renderPreviewStatus(payment.status)}
         </View>
-        <ThemedText type="subtitle">{payment.session}</ThemedText>
+        <ThemedText type="subtitle">Pembayaran denda praktikum</ThemedText>
         <View style={[styles.detailDivider, { backgroundColor: theme.border }]} />
         <View style={styles.billMetaRow}>
-          <ThemedText type="small" themeColor="textSecondary">Tanggal sesi</ThemedText>
-          <ThemedText type="smallBold">{payment.sessionDate}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">Sesi</ThemedText>
+          <ThemedText type="smallBold">{payment.sessionId}</ThemedText>
         </View>
         <View style={styles.billMetaRow}>
-          <ThemedText type="small" themeColor="textSecondary">Tanggal tagihan</ThemedText>
-          <ThemedText type="smallBold">{payment.billDate}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">Dibuat</ThemedText>
+          <ThemedText type="smallBold">{payment.createdAt ? new Date(payment.createdAt).toLocaleString('id-ID') : 'Belum tersedia'}</ThemedText>
         </View>
         <View style={styles.billMetaRow}>
           <ThemedText type="small" themeColor="textSecondary">Waktu transaksi</ThemedText>
-          <ThemedText type="smallBold">{payment.transactionTime}</ThemedText>
+          <ThemedText type="smallBold">{payment.transactionTime ? new Date(payment.transactionTime).toLocaleString('id-ID') : 'Belum tersedia'}</ThemedText>
         </View>
         <View style={styles.amountRow}>
           <ThemedText type="smallBold">Nominal</ThemedText>
@@ -481,11 +481,14 @@ export default function PraktikanPembayaranScreen() {
               <View style={styles.listHeading}>
                 <ThemedText type="subtitle">Tagihan denda</ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
-                  {PREVIEW_BILLS.length} tagihan
+                  {fines.filter((fine) => fine.status !== 'waived').length} tagihan
                 </ThemedText>
               </View>
-              {PREVIEW_BILLS.map(renderBillCard)}
-              {PREVIEW_BILLS.length === 0 && (
+              {loading ? (
+                <ThemedText type="small" themeColor="textSecondary">Memuat tagihan…</ThemedText>
+              ) : null}
+              {fines.filter((fine) => fine.status !== 'waived').map(renderBillCard)}
+              {!loading && fines.filter((fine) => fine.status !== 'waived').length === 0 && (
                 <View style={[styles.emptyCard, { backgroundColor: theme.glassInput }]}>
                   <View style={[styles.icon, { backgroundColor: theme.successSoft }]}>
                     <Ionicons name="checkmark-done-outline" size={23} color={theme.primary} />
@@ -502,11 +505,14 @@ export default function PraktikanPembayaranScreen() {
               <View style={styles.listHeading}>
                 <ThemedText type="subtitle">Riwayat pembayaran</ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
-                  {PREVIEW_HISTORY.length} transaksi
+                  {transactions.length} transaksi
                 </ThemedText>
               </View>
-              {PREVIEW_HISTORY.map(renderHistoryCard)}
-              {PREVIEW_HISTORY.length === 0 && (
+              {loading ? (
+                <ThemedText type="small" themeColor="textSecondary">Memuat riwayat…</ThemedText>
+              ) : null}
+              {transactions.map(renderHistoryCard)}
+              {!loading && transactions.length === 0 && (
                 <View style={[styles.emptyCard, { backgroundColor: theme.glassInput }]}>
                   <View style={[styles.icon, { backgroundColor: theme.successSoft }]}>
                     <Ionicons name="time-outline" size={23} color={theme.primary} />
@@ -518,6 +524,11 @@ export default function PraktikanPembayaranScreen() {
                 </View>
               )}
             </>
+          )}
+          {fineMessage && (
+            <ThemedText type="small" themeColor="textSecondary" accessibilityRole="text">
+              {fineMessage}
+            </ThemedText>
           )}
         </ScrollView>
       </SafeAreaView>
@@ -589,7 +600,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     opacity: 0.55,
   },
-  previewHint: { textAlign: 'center' },
   historyCard: {
     gap: Spacing.two,
     borderWidth: StyleSheet.hairlineWidth,

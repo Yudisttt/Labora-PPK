@@ -256,6 +256,7 @@ export type CheckInResult =
 
 export type LateFine = {
   attendanceId: string;
+  sessionId?: string;
   amount: number;
   status: 'unpaid' | 'paid' | 'waived';
   paymentStatus?: PaymentStatus | null;
