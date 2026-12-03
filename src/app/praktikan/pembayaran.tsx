@@ -1,9 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { PageHeaderCard } from '@/components/dashboard-ui';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
@@ -14,80 +13,35 @@ import {
   listSandboxPaymentTransactions,
   type SandboxPaymentTransaction,
 } from '@/services/payment-sandbox';
+import {
+  createFinePayment,
+  subscribeToPaymentTransactionsForUser,
+} from '@/services/payments';
 import { getFirebaseAuth } from '@/services/firebase';
+import { subscribeToLateFinesForUser } from '@/services/sessions';
+import { useApp } from '@/state/app-context';
+import type { LateFine, PaymentTransaction } from '@/types';
+import { formatDate } from '@/utils/format';
 
 type PaymentView = 'bills' | 'history';
-type PreviewStatus = 'unpaid' | 'pending' | 'success' | 'failed';
+type BillBadgeStatus = 'unpaid' | 'pending' | 'success' | 'failed';
 
-type PreviewBill = {
-  id: string;
-  session: string;
-  sessionDate: string;
-  issuedDate: string;
-  amount: number;
-  status: 'unpaid' | 'pending';
-  note: string;
-};
+function formatDateTime(value: string | null | undefined) {
+  if (!value) return 'Belum tersedia';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? 'Belum tersedia'
+    : date.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+}
 
-type PreviewPayment = {
-  session: string;
-  sessionDate: string;
-  billDate: string;
-  amount: number;
-  transactionTime: string;
-  status: Exclude<PreviewStatus, 'unpaid'>;
-};
+function getBillBadgeStatus(fine: LateFine): BillBadgeStatus {
+  if (fine.status === 'paid' || fine.paymentStatus === 'success') return 'success';
+  if (fine.paymentStatus === 'pending') return 'pending';
+  if (fine.paymentStatus === 'failed') return 'failed';
+  return 'unpaid';
+}
 
-// Explicitly illustrative UI data. Replace with server data in the integration phase.
-const PREVIEW_BILLS: PreviewBill[] = [
-  {
-    id: 'DEMO-FINE-001',
-    session: 'Praktikum Pemrograman Web · Pertemuan 04',
-    sessionDate: '12 Nov 2026',
-    issuedDate: '12 Nov 2026',
-    amount: 10_000,
-    status: 'unpaid',
-    note: 'Terlambat presensi · 12 menit',
-  },
-  {
-    id: 'DEMO-FINE-002',
-    session: 'Praktikum Basis Data · Pertemuan 03',
-    sessionDate: '28 Okt 2026',
-    issuedDate: '28 Okt 2026',
-    amount: 10_000,
-    status: 'pending',
-    note: 'Menunggu verifikasi pembayaran',
-  },
-];
-
-const PREVIEW_HISTORY: PreviewPayment[] = [
-  {
-    session: 'Praktikum Jaringan Komputer · Pertemuan 02',
-    sessionDate: '21 Okt 2026',
-    billDate: '21 Okt 2026',
-    amount: 10_000,
-    transactionTime: '21 Okt 2026 · 14.32 WIB',
-    status: 'success',
-  },
-  {
-    session: 'Praktikum Basis Data · Pertemuan 03',
-    sessionDate: '28 Okt 2026',
-    billDate: '28 Okt 2026',
-    amount: 10_000,
-    transactionTime: '28 Okt 2026 · 15.08 WIB',
-    status: 'pending',
-  },
-  {
-    session: 'Praktikum Pemrograman Web · Pertemuan 01',
-    sessionDate: '14 Okt 2026',
-    billDate: '14 Okt 2026',
-    amount: 10_000,
-    transactionTime: '14 Okt 2026 · 16.11 WIB',
-    status: 'failed',
-  },
-];
-
-function getPreviewStatus(status: PreviewStatus) {
+function getStatusAppearance(status: BillBadgeStatus) {
   switch (status) {
     case 'unpaid':
       return {
@@ -103,7 +57,7 @@ function getPreviewStatus(status: PreviewStatus) {
       };
     case 'success':
       return {
-        label: 'Berhasil',
+        label: 'Lunas',
         icon: 'checkmark-circle-outline' as const,
         color: 'success' as const,
       };
@@ -114,6 +68,28 @@ function getPreviewStatus(status: PreviewStatus) {
         color: 'error' as const,
       };
   }
+}
+
+function getHistoryStatusAppearance(status: PaymentTransaction['status']) {
+  if (status === 'success') {
+    return {
+      label: 'Berhasil',
+      icon: 'checkmark-circle-outline' as const,
+      color: 'success' as const,
+    };
+  }
+  if (status === 'failed') {
+    return {
+      label: 'Gagal',
+      icon: 'close-circle-outline' as const,
+      color: 'error' as const,
+    };
+  }
+  return {
+    label: 'Menunggu pembayaran',
+    icon: 'time-outline' as const,
+    color: 'warning' as const,
+  };
 }
 
 function getSandboxStatusLabel(status: SandboxPaymentTransaction['status']) {
@@ -149,12 +125,100 @@ function getSandboxStatusAppearance(status: SandboxPaymentTransaction['status'])
 export default function PraktikanPembayaranScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const { currentUser, getAttendanceForUser, getScheduleForSession } = useApp();
+  const userId = currentUser?.id;
+
   const [activeView, setActiveView] = useState<PaymentView>('bills');
+  const [fineState, setFineState] = useState<{
+    userId: string;
+    fines: LateFine[];
+    error: boolean;
+  }>();
+  const [historyState, setHistoryState] = useState<{
+    userId: string;
+    transactions: PaymentTransaction[];
+    error: boolean;
+  }>();
+  const [payingFineId, setPayingFineId] = useState<string | null>(null);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+
   const [sandboxBusy, setSandboxBusy] = useState(false);
   const [sandboxMessage, setSandboxMessage] = useState<string | null>(null);
   const [sandboxTransactions, setSandboxTransactions] = useState<
     SandboxPaymentTransaction[]
   >([]);
+
+  useEffect(() => {
+    if (!userId) return;
+    return subscribeToLateFinesForUser(
+      userId,
+      (fines) => setFineState({ userId, fines, error: false }),
+      () => setFineState({ userId, fines: [], error: true }),
+    );
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) return;
+    return subscribeToPaymentTransactionsForUser(
+      userId,
+      (transactions) => setHistoryState({ userId, transactions, error: false }),
+      () => setHistoryState({ userId, transactions: [], error: true }),
+    );
+  }, [userId]);
+
+  const myFines = fineState?.userId === userId ? fineState : undefined;
+  const myHistory = historyState?.userId === userId ? historyState : undefined;
+  const finesLoading = Boolean(userId) && !myFines;
+  const historyLoading = Boolean(userId) && !myHistory;
+
+  const myAttendance = useMemo(
+    () => (userId ? getAttendanceForUser(userId) : []),
+    [getAttendanceForUser, userId],
+  );
+
+  const visibleBills = useMemo(() => {
+    const raw = myFines?.fines ?? [];
+    return raw
+      .flatMap((fine) => {
+        const record = myAttendance.find((item) => item.id === fine.attendanceId);
+        if (fine.status === 'waived') return [];
+        if (record && record.status !== 'present') return [];
+        const sessionId = fine.sessionId ?? record?.sessionId;
+        const schedule = sessionId ? getScheduleForSession(sessionId) : undefined;
+        return [
+          {
+            fine,
+            record,
+            schedule,
+          },
+        ];
+      })
+      .sort((a, b) => {
+        const unpaidA = a.fine.status === 'unpaid' ? 0 : 1;
+        const unpaidB = b.fine.status === 'unpaid' ? 0 : 1;
+        if (unpaidA !== unpaidB) return unpaidA - unpaidB;
+        return (b.fine.createdAt ?? '').localeCompare(a.fine.createdAt ?? '');
+      });
+  }, [getScheduleForSession, myAttendance, myFines?.fines]);
+
+  const transactions = myHistory?.transactions ?? [];
+
+  async function handlePayFine(attendanceId: string) {
+    setPayingFineId(attendanceId);
+    setPaymentError(null);
+    try {
+      const paymentUrl = await createFinePayment(attendanceId);
+      await openMidtransCheckout(paymentUrl);
+    } catch (error) {
+      setPaymentError(
+        error instanceof Error
+          ? error.message
+          : 'Pembayaran tidak dapat dimulai.',
+      );
+    } finally {
+      setPayingFineId(null);
+    }
+  }
 
   async function getFirebaseIdToken() {
     const firebaseUser = getFirebaseAuth().currentUser;
@@ -174,11 +238,11 @@ export default function PraktikanPembayaranScreen() {
         'Checkout simulasi dibuka. Status akan dicek lagi saat kamu kembali.',
       );
       await openMidtransCheckout(checkout.redirectUrl);
-      const transactions = await listSandboxPaymentTransactions(
+      const latestTransactions = await listSandboxPaymentTransactions(
         await getFirebaseIdToken(),
       );
-      setSandboxTransactions(transactions);
-      const latest = transactions.find(
+      setSandboxTransactions(latestTransactions);
+      const latest = latestTransactions.find(
         (transaction) => transaction.orderId === checkout.orderId,
       );
       setSandboxMessage(
@@ -202,10 +266,10 @@ export default function PraktikanPembayaranScreen() {
     setSandboxMessage(null);
     try {
       const idToken = await getFirebaseIdToken();
-      const transactions = await listSandboxPaymentTransactions(idToken);
-      setSandboxTransactions(transactions);
+      const latestTransactions = await listSandboxPaymentTransactions(idToken);
+      setSandboxTransactions(latestTransactions);
       setSandboxMessage(
-        transactions.length > 0
+        latestTransactions.length > 0
           ? 'Status transaksi uji diperbarui.'
           : 'Belum ada transaksi uji untuk akun ini.',
       );
@@ -220,13 +284,17 @@ export default function PraktikanPembayaranScreen() {
     }
   }
 
-  function renderPreviewStatus(status: PreviewStatus) {
-    const appearance = getPreviewStatus(status);
-    const toneColor = appearance.color === 'success'
-      ? theme.success
-      : appearance.color === 'error'
-        ? theme.danger
-        : theme.warning;
+  function renderStatusBadge(appearance: {
+    label: string;
+    icon: keyof typeof Ionicons.glyphMap;
+    color: 'success' | 'error' | 'warning';
+  }) {
+    const toneColor =
+      appearance.color === 'success'
+        ? theme.success
+        : appearance.color === 'error'
+          ? theme.danger
+          : theme.warning;
     return (
       <View
         style={[
@@ -241,91 +309,6 @@ export default function PraktikanPembayaranScreen() {
     );
   }
 
-  function renderBillCard(bill: PreviewBill) {
-    return (
-      <View
-        key={bill.id}
-        style={[
-          styles.billCard,
-          { backgroundColor: theme.glassInput, borderColor: theme.border },
-        ]}>
-        <View style={styles.billCardHeading}>
-          <View style={[styles.billIcon, { backgroundColor: theme.warningSoft }]}>
-            <Ionicons name="receipt-outline" size={20} color={theme.warning} />
-          </View>
-          {renderPreviewStatus(bill.status)}
-        </View>
-        <ThemedText type="subtitle">{bill.session}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          {bill.note}
-        </ThemedText>
-        <View style={[styles.detailDivider, { backgroundColor: theme.border }]} />
-        <View style={styles.billMetaRow}>
-          <ThemedText type="small" themeColor="textSecondary">Tanggal sesi</ThemedText>
-          <ThemedText type="smallBold">{bill.sessionDate}</ThemedText>
-        </View>
-        <View style={styles.billMetaRow}>
-          <ThemedText type="small" themeColor="textSecondary">Tanggal tagihan</ThemedText>
-          <ThemedText type="smallBold">{bill.issuedDate}</ThemedText>
-        </View>
-        <View style={styles.amountRow}>
-          <ThemedText type="smallBold">Nominal denda</ThemedText>
-          <ThemedText type="subtitle">
-            Rp{bill.amount.toLocaleString('id-ID')}
-          </ThemedText>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: true }}
-          disabled
-          style={[styles.payButton, { backgroundColor: theme.primary }]}>
-          <ThemedText type="smallBold" style={{ color: theme.primaryText }}>
-            Lanjut ke pembayaran
-          </ThemedText>
-          <Ionicons name="arrow-forward" size={17} color={theme.primaryText} />
-        </Pressable>
-        <ThemedText type="small" themeColor="textSecondary" style={styles.previewHint}>
-          Checkout tagihan akan dihubungkan pada tahap integrasi berikutnya.
-        </ThemedText>
-      </View>
-    );
-  }
-
-  function renderHistoryCard(payment: PreviewPayment) {
-    return (
-      <View
-        key={`${payment.session}-${payment.transactionTime}`}
-        style={[
-          styles.historyCard,
-          { backgroundColor: theme.glassInput, borderColor: theme.border },
-        ]}>
-        <View style={styles.billCardHeading}>
-          {renderPreviewStatus(payment.status)}
-        </View>
-        <ThemedText type="subtitle">{payment.session}</ThemedText>
-        <View style={[styles.detailDivider, { backgroundColor: theme.border }]} />
-        <View style={styles.billMetaRow}>
-          <ThemedText type="small" themeColor="textSecondary">Tanggal sesi</ThemedText>
-          <ThemedText type="smallBold">{payment.sessionDate}</ThemedText>
-        </View>
-        <View style={styles.billMetaRow}>
-          <ThemedText type="small" themeColor="textSecondary">Tanggal tagihan</ThemedText>
-          <ThemedText type="smallBold">{payment.billDate}</ThemedText>
-        </View>
-        <View style={styles.billMetaRow}>
-          <ThemedText type="small" themeColor="textSecondary">Waktu transaksi</ThemedText>
-          <ThemedText type="smallBold">{payment.transactionTime}</ThemedText>
-        </View>
-        <View style={styles.amountRow}>
-          <ThemedText type="smallBold">Nominal</ThemedText>
-          <ThemedText type="subtitle">
-            Rp{payment.amount.toLocaleString('id-ID')}
-          </ThemedText>
-        </View>
-      </View>
-    );
-  }
-
   return (
     <ThemedView style={[styles.screen, { backgroundColor: theme.background }]}>
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -334,10 +317,12 @@ export default function PraktikanPembayaranScreen() {
             styles.content,
             { paddingBottom: insets.bottom + 112 },
           ]}>
-          <PageHeaderCard
-            title="Pembayaran"
-            subtitle="Tagihan denda dan riwayat transaksi praktikum."
-          />
+          <View style={styles.heading}>
+            <ThemedText type="title">Pembayaran</ThemedText>
+            <ThemedText themeColor="textSecondary">
+              Tagihan denda dan riwayat transaksi praktikum.
+            </ThemedText>
+          </View>
 
           <View
             accessibilityRole="tablist"
@@ -367,6 +352,221 @@ export default function PraktikanPembayaranScreen() {
             })}
           </View>
 
+          {activeView === 'bills' ? (
+            <>
+              <View style={styles.listHeading}>
+                <ThemedText type="subtitle">Tagihan denda</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {visibleBills.length} tagihan
+                </ThemedText>
+              </View>
+
+              {paymentError ? (
+                <View
+                  style={[
+                    styles.errorBanner,
+                    { backgroundColor: theme.dangerSoft, borderColor: theme.danger },
+                  ]}>
+                  <ThemedText type="small" style={{ color: theme.danger }}>
+                    {paymentError}
+                  </ThemedText>
+                </View>
+              ) : null}
+
+              {finesLoading ? (
+                <View style={styles.loadingWrap}>
+                  <ActivityIndicator size="large" color={theme.primary} />
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Memuat tagihan denda…
+                  </ThemedText>
+                </View>
+              ) : myFines?.error ? (
+                <View style={[styles.emptyCard, { backgroundColor: theme.glassInput }]}>
+                  <ThemedText type="subtitle">Tagihan belum dapat dimuat</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.emptyText}>
+                    Periksa koneksi dan izin Firestore, lalu coba lagi.
+                  </ThemedText>
+                </View>
+              ) : visibleBills.length === 0 ? (
+                <View style={[styles.emptyCard, { backgroundColor: theme.glassInput }]}>
+                  <View style={[styles.icon, { backgroundColor: theme.successSoft }]}>
+                    <Ionicons name="checkmark-done-outline" size={23} color={theme.primary} />
+                  </View>
+                  <ThemedText type="subtitle">Tidak ada tagihan</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.emptyText}>
+                    Tagihan denda yang diterbitkan akan tampil di sini.
+                  </ThemedText>
+                </View>
+              ) : (
+                visibleBills.map(({ fine, record, schedule }) => {
+                  const badgeStatus = getBillBadgeStatus(fine);
+                  const appearance = getStatusAppearance(badgeStatus);
+                  const sessionTitle = schedule
+                    ? `${schedule.praktikum} · ${schedule.kelas}${
+                        schedule.seriesIndex ? ` · Pertemuan ${schedule.seriesIndex}` : ''
+                      }`
+                    : 'Sesi praktikum';
+                  const sessionDate = schedule ? formatDate(schedule.date) : 'Belum tersedia';
+                  const issuedDate = formatDateTime(fine.createdAt ?? record?.checkedInAt);
+                  const isPaying = payingFineId === fine.attendanceId;
+
+                  return (
+                    <View
+                      key={fine.attendanceId}
+                      style={[
+                        styles.billCard,
+                        { backgroundColor: theme.glassInput, borderColor: theme.border },
+                      ]}>
+                      <View style={styles.billCardHeading}>
+                        <View style={[styles.billIcon, { backgroundColor: theme.warningSoft }]}>
+                          <Ionicons name="receipt-outline" size={20} color={theme.warning} />
+                        </View>
+                        {renderStatusBadge(appearance)}
+                      </View>
+                      <ThemedText type="subtitle">{sessionTitle}</ThemedText>
+                      <ThemedText type="small" themeColor="textSecondary">
+                        {fine.status === 'paid'
+                          ? 'Pembayaran denda sudah diverifikasi.'
+                          : fine.paymentStatus === 'pending'
+                            ? 'Menunggu penyelesaian atau verifikasi pembayaran Midtrans.'
+                            : fine.paymentStatus === 'failed'
+                              ? 'Transaksi sebelumnya gagal atau kedaluwarsa. Silakan coba lagi.'
+                              : 'Denda keterlambatan presensi praktikum.'}
+                      </ThemedText>
+                      <View style={[styles.detailDivider, { backgroundColor: theme.border }]} />
+                      <View style={styles.billMetaRow}>
+                        <ThemedText type="small" themeColor="textSecondary">Tanggal sesi</ThemedText>
+                        <ThemedText type="smallBold">{sessionDate}</ThemedText>
+                      </View>
+                      <View style={styles.billMetaRow}>
+                        <ThemedText type="small" themeColor="textSecondary">Tanggal tagihan</ThemedText>
+                        <ThemedText type="smallBold">{issuedDate}</ThemedText>
+                      </View>
+                      <View style={styles.amountRow}>
+                        <ThemedText type="smallBold">Nominal denda</ThemedText>
+                        <ThemedText type="subtitle">
+                          Rp{fine.amount.toLocaleString('id-ID')}
+                        </ThemedText>
+                      </View>
+                      {fine.status === 'unpaid' ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={payingFineId !== null}
+                          onPress={() => void handlePayFine(fine.attendanceId)}
+                          style={({ pressed }) => [
+                            styles.payButton,
+                            { backgroundColor: theme.primary },
+                            (payingFineId !== null || pressed) && styles.disabledButton,
+                          ]}>
+                          <ThemedText type="smallBold" style={{ color: theme.primaryText }}>
+                            {isPaying
+                              ? 'Membuka Midtrans…'
+                              : fine.paymentStatus === 'pending'
+                                ? 'Lanjutkan pembayaran'
+                                : fine.paymentStatus === 'failed'
+                                  ? 'Bayar ulang dengan Midtrans'
+                                  : 'Bayar dengan Midtrans'}
+                          </ThemedText>
+                          <Ionicons name="arrow-forward" size={17} color={theme.primaryText} />
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  );
+                })
+              )}
+            </>
+          ) : (
+            <>
+              <View style={styles.listHeading}>
+                <ThemedText type="subtitle">Riwayat pembayaran</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {transactions.length} transaksi
+                </ThemedText>
+              </View>
+
+              {historyLoading ? (
+                <View style={styles.loadingWrap}>
+                  <ActivityIndicator size="large" color={theme.primary} />
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Memuat riwayat pembayaran…
+                  </ThemedText>
+                </View>
+              ) : myHistory?.error ? (
+                <View style={[styles.emptyCard, { backgroundColor: theme.glassInput }]}>
+                  <ThemedText type="subtitle">Riwayat belum dapat dimuat</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.emptyText}>
+                    Periksa koneksi dan izin Firestore, lalu coba lagi.
+                  </ThemedText>
+                </View>
+              ) : transactions.length === 0 ? (
+                <View style={[styles.emptyCard, { backgroundColor: theme.glassInput }]}>
+                  <View style={[styles.icon, { backgroundColor: theme.successSoft }]}>
+                    <Ionicons name="time-outline" size={23} color={theme.primary} />
+                  </View>
+                  <ThemedText type="subtitle">Belum ada riwayat</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.emptyText}>
+                    Transaksi pembayaran akan tersimpan di sini setelah kamu memulai pembayaran denda.
+                  </ThemedText>
+                </View>
+              ) : (
+                transactions.map((transaction) => {
+                  const schedule = getScheduleForSession(transaction.sessionId);
+                  const appearance = getHistoryStatusAppearance(transaction.status);
+                  const sessionTitle = schedule
+                    ? `${schedule.praktikum} · ${schedule.kelas}${
+                        schedule.seriesIndex ? ` · Pertemuan ${schedule.seriesIndex}` : ''
+                      }`
+                    : 'Sesi praktikum';
+
+                  return (
+                    <View
+                      key={transaction.id}
+                      style={[
+                        styles.historyCard,
+                        { backgroundColor: theme.glassInput, borderColor: theme.border },
+                      ]}>
+                      <View style={styles.billCardHeading}>
+                        {renderStatusBadge(appearance)}
+                      </View>
+                      <ThemedText type="subtitle">{sessionTitle}</ThemedText>
+                      <View style={[styles.detailDivider, { backgroundColor: theme.border }]} />
+                      <View style={styles.billMetaRow}>
+                        <ThemedText type="small" themeColor="textSecondary">Tanggal sesi</ThemedText>
+                        <ThemedText type="smallBold">
+                          {schedule ? formatDate(schedule.date) : 'Belum tersedia'}
+                        </ThemedText>
+                      </View>
+                      <View style={styles.billMetaRow}>
+                        <ThemedText type="small" themeColor="textSecondary">Tanggal tagihan</ThemedText>
+                        <ThemedText type="smallBold">
+                          {formatDateTime(transaction.billCreatedAt)}
+                        </ThemedText>
+                      </View>
+                      <View style={styles.billMetaRow}>
+                        <ThemedText type="small" themeColor="textSecondary">Waktu transaksi</ThemedText>
+                        <ThemedText type="smallBold">
+                          {formatDateTime(transaction.transactionTime ?? transaction.createdAt)}
+                        </ThemedText>
+                      </View>
+                      {transaction.paymentType ? (
+                        <View style={styles.billMetaRow}>
+                          <ThemedText type="small" themeColor="textSecondary">Metode</ThemedText>
+                          <ThemedText type="smallBold">{transaction.paymentType}</ThemedText>
+                        </View>
+                      ) : null}
+                      <View style={styles.amountRow}>
+                        <ThemedText type="smallBold">Nominal</ThemedText>
+                        <ThemedText type="subtitle">
+                          Rp{transaction.amount.toLocaleString('id-ID')}
+                        </ThemedText>
+                      </View>
+                    </View>
+                  );
+                })
+              )}
+            </>
+          )}
+
           {__DEV__ && (
             <View
               style={[
@@ -382,7 +582,7 @@ export default function PraktikanPembayaranScreen() {
                   size={20}
                   color={theme.primary}
                 />
-                <ThemedText type="subtitle">Simulasi bayar denda</ThemedText>
+                <ThemedText type="subtitle">Simulasi bayar denda (Dev)</ThemedText>
               </View>
               <ThemedText type="small" themeColor="textSecondary">
                 Simulasi Sandbox Rp10.000. Tidak membayar atau mengubah tagihan
@@ -468,56 +668,8 @@ export default function PraktikanPembayaranScreen() {
                     );
                   })}
                 </View>
-              ) : (
-                <ThemedText type="small" themeColor="textSecondary">
-                  Belum ada transaksi simulasi. Status pembayaran akan muncul di sini.
-                </ThemedText>
-              )}
+              ) : null}
             </View>
-          )}
-
-          {activeView === 'bills' ? (
-            <>
-              <View style={styles.listHeading}>
-                <ThemedText type="subtitle">Tagihan denda</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {PREVIEW_BILLS.length} tagihan
-                </ThemedText>
-              </View>
-              {PREVIEW_BILLS.map(renderBillCard)}
-              {PREVIEW_BILLS.length === 0 && (
-                <View style={[styles.emptyCard, { backgroundColor: theme.glassInput }]}>
-                  <View style={[styles.icon, { backgroundColor: theme.successSoft }]}>
-                    <Ionicons name="checkmark-done-outline" size={23} color={theme.primary} />
-                  </View>
-                  <ThemedText type="subtitle">Tidak ada tagihan</ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary" style={styles.emptyText}>
-                    Tagihan denda yang diterbitkan akan tampil di sini.
-                  </ThemedText>
-                </View>
-              )}
-            </>
-          ) : (
-            <>
-              <View style={styles.listHeading}>
-                <ThemedText type="subtitle">Riwayat pembayaran</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {PREVIEW_HISTORY.length} transaksi
-                </ThemedText>
-              </View>
-              {PREVIEW_HISTORY.map(renderHistoryCard)}
-              {PREVIEW_HISTORY.length === 0 && (
-                <View style={[styles.emptyCard, { backgroundColor: theme.glassInput }]}>
-                  <View style={[styles.icon, { backgroundColor: theme.successSoft }]}>
-                    <Ionicons name="time-outline" size={23} color={theme.primary} />
-                  </View>
-                  <ThemedText type="subtitle">Belum ada riwayat</ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary" style={styles.emptyText}>
-                    Transaksi pembayaran akan tersimpan di sini.
-                  </ThemedText>
-                </View>
-              )}
-            </>
           )}
         </ScrollView>
       </SafeAreaView>
@@ -529,11 +681,22 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   safeArea: { flex: 1 },
   content: { gap: Spacing.three, padding: Spacing.three },
+  heading: { gap: Spacing.one },
   listHeading: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: Spacing.one,
+  },
+  loadingWrap: {
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingVertical: Spacing.five,
+  },
+  errorBanner: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 14,
+    padding: Spacing.three,
   },
   billCard: {
     gap: Spacing.two,
@@ -587,9 +750,7 @@ const styles = StyleSheet.create({
     gap: Spacing.one,
     borderRadius: 14,
     paddingHorizontal: Spacing.three,
-    opacity: 0.55,
   },
-  previewHint: { textAlign: 'center' },
   historyCard: {
     gap: Spacing.two,
     borderWidth: StyleSheet.hairlineWidth,
@@ -651,13 +812,6 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 5,
-  },
-  historyPanel: {
-    gap: Spacing.two,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 20,
-    padding: Spacing.three,
-    marginTop: Spacing.two,
   },
   segment: {
     flexDirection: 'row',
