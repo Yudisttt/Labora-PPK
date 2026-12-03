@@ -183,9 +183,11 @@ function parseAssistant(id: string, value: Record<string, unknown>) {
 export function listenClasses(
   onData: (classes: PracticumClass[]) => void,
   onError: (error: Error) => void,
+  assistantId?: string,
 ) {
+  const classesRef = collection(getFirebaseDb(), 'classes');
   return onSnapshot(
-    collection(getFirebaseDb(), 'classes'),
+    assistantId ? query(classesRef, where('assistantId', '==', assistantId)) : classesRef,
     (snapshot) => {
       const classes = snapshot.docs
         .map((item) => parseClass(item.id, item.data()))
@@ -257,9 +259,11 @@ export function listenAssistantProfiles(
 export function listenSchedules(
   onData: (schedules: PracticumSchedule[]) => void,
   onError: (error: Error) => void,
+  assistantId?: string,
 ) {
+  const schedulesRef = collection(getFirebaseDb(), 'schedules');
   return onSnapshot(
-    collection(getFirebaseDb(), 'schedules'),
+    assistantId ? query(schedulesRef, where('assistantId', '==', assistantId)) : schedulesRef,
     (snapshot) => {
       onData(
         snapshot.docs

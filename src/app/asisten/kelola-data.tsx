@@ -342,11 +342,9 @@ export default function ManagePracticumDataScreen() {
           markLoaded('laboratories');
         }, handleError),
         listenClasses((value) => {
-          setClasses(
-            value.filter((practicumClass) => practicumClass.assistantId === currentUser.id),
-          );
+          setClasses(value);
           markLoaded('classes');
-        }, handleError),
+        }, handleError, currentUser.id),
         listenParticipants((value) => {
           setParticipants(value);
           markLoaded('participants');
@@ -357,11 +355,9 @@ export default function ManagePracticumDataScreen() {
         }, handleError),
         listenSchedules((value) => {
           setAllSchedules(value);
-          setSchedules(
-            value.filter((schedule) => schedule.assistantId === currentUser.id),
-          );
+          setSchedules(value);
           markLoaded('schedules');
-        }, handleError),
+        }, handleError, currentUser.id),
       );
     } catch (subscriptionError) {
       handleError(

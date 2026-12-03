@@ -393,9 +393,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const visibleSchedules = useMemo(
     () =>
       currentUserDataIsLoaded
-        ? schedules.filter((schedule) => schedule.status !== 'cancelled')
+        ? schedules.filter((schedule) =>
+            schedule.status !== 'cancelled' &&
+            (currentUser.role !== 'asisten' || schedule.assistantId === currentUser.id),
+          )
         : [],
-    [currentUserDataIsLoaded, schedules],
+    [currentUser, currentUserDataIsLoaded, schedules],
   );
   const visibleSessions = useMemo(() => {
     if (!currentUserDataIsLoaded) return [];

@@ -51,6 +51,7 @@ export type AttendanceRecord = {
   manualReason?: 'izin' | 'sakit' | null;
   manualBy?: string | null;
   manualAt?: string | null;
+  punctuality?: 'on-time' | 'late' | null;
 };
 
 export type PermissionRequestStatus = 'pending' | 'approved' | 'rejected';
@@ -250,3 +251,24 @@ export type Payment = {
 export type CheckInResult =
   | { ok: true; record: AttendanceRecord }
   | { ok: false; reason: CheckInFailureReason };
+
+export type LateFine = {
+  attendanceId: string;
+  amount: number;
+  status: 'unpaid' | 'paid' | 'waived';
+  paymentStatus?: PaymentStatus | null;
+};
+
+export type PaymentStatus = 'pending' | 'success' | 'failed';
+
+export type PaymentTransaction = {
+  id: string;
+  attendanceId: string;
+  sessionId: string;
+  amount: number;
+  status: PaymentStatus;
+  billCreatedAt: string | null;
+  createdAt: string | null;
+  transactionTime: string | null;
+  paymentType: string | null;
+};
