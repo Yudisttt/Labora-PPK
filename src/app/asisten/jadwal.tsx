@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
+import { listenClasses, type PracticumClass } from '@/services/practicum-data';
 import {
   Modal,
   Platform,

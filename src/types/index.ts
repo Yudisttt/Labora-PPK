@@ -259,8 +259,6 @@ export type LateFine = {
   paymentStatus?: PaymentStatus | null;
 };
 
-export type PaymentStatus = 'pending' | 'success' | 'failed';
-
 export type PaymentTransaction = {
   id: string;
   attendanceId: string;

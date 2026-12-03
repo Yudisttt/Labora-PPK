@@ -4,6 +4,7 @@ import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
+import { useTheme } from '@/hooks/use-theme';
 
 export type TabItem = {
   key: string;
@@ -26,6 +27,7 @@ type FloatingNavBarProps = {
 };
 
 export function FloatingNavBar({ tabs }: FloatingNavBarProps) {
+  const theme = useTheme();
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
   const [moreMenuVisible, setMoreMenuVisible] = useState(false);
