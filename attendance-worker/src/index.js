@@ -295,12 +295,66 @@ function isLateAt(checkedInAt, sessionDocument) {
     sessionStartMillis + gracePeriodMinutes * 60_000;
 }
 
+function resolveScheduleScope(schedule) {
+  const classId = typeof schedule?.classId === 'string' ? schedule.classId.trim() : '';
+  const labGroupId = typeof schedule?.labGroupId === 'string' ? schedule.labGroupId.trim() : '';
+  return { classId, labGroupId };
+}
+
+function hasStudentEnrollment(scope, participantDoc, labMemberDoc) {
+  const enrolledByClass = Boolean(scope.classId && participantDoc);
+  const enrolledByLabGroup = Boolean(
+    scope.labGroupId && labMemberDoc && labMemberDoc.role !== 'asprak',
+  );
+  return enrolledByClass || enrolledByLabGroup;
+}
+
+function hasAssistantAccess(schedule, scope, assistantId, labAsprakDoc) {
+  if (schedule?.assistantId === assistantId) return true;
+  return Boolean(
+    scope.labGroupId && labAsprakDoc && labAsprakDoc.role === 'asprak',
+  );
+}
+
+async function loadScheduleAccessDocs(
+  projectId,
+  accessToken,
+  transactionId,
+  scope,
+  studentUserId,
+  { assistantId, needsAsprakLookup = false, extraPaths = [] } = {},
+) {
+  const paths = [];
+  const participantIdx = scope.classId
+    ? paths.push(['participants', `${scope.classId}_${studentUserId}`]) - 1
+    : -1;
+  const labMemberIdx = scope.labGroupId
+    ? paths.push(['labMembers', `${scope.labGroupId}_${studentUserId}`]) - 1
+    : -1;
+  const asprakIdx = needsAsprakLookup && scope.labGroupId && assistantId
+    ? paths.push(['labMembers', `${scope.labGroupId}_${assistantId}`]) - 1
+    : -1;
+  const extraStart = paths.length;
+  paths.push(...extraPaths);
+
+  const docs = await getDocuments(projectId, accessToken, transactionId, paths);
+  return {
+    participantDoc: participantIdx >= 0 ? docs[participantIdx] : null,
+    labMemberDoc: labMemberIdx >= 0 ? docs[labMemberIdx] : null,
+    labAsprakDoc: asprakIdx >= 0 ? docs[asprakIdx] : null,
+    extraDocs: docs.slice(extraStart),
+  };
+}
+
 export {
   checkedInWithinSchedule,
   findLaboratory,
+  hasAssistantAccess,
+  hasStudentEnrollment,
   haversineDistanceMeters,
   isLateAt,
   parseScheduleDateTime,
+  resolveScheduleScope,
 };
 
 async function handleCheckIn(request, env) {
@@ -368,24 +422,27 @@ async function handleCheckIn(request, env) {
       [['schedules', scheduleId]],
     );
     if (!schedule) throw new RequestError(404, 'unknown-session');
-    if (typeof schedule.classId !== 'string' || !schedule.classId) {
+    const scope = resolveScheduleScope(schedule);
+    if (!scope.classId && !scope.labGroupId) {
       throw new RequestError(404, 'unknown-session');
     }
 
-    const remainingPaths = [
-      ['participants', `${schedule.classId}_${userId}`],
-      ...(input.attendanceCode
-        ? [[`sessions/${sessionId}/attendanceCodes`, input.attendanceCode]]
-        : []),
-    ];
-    const remaining = await getDocuments(
+    const { participantDoc, labMemberDoc, extraDocs } = await loadScheduleAccessDocs(
       projectId,
       accessToken,
       transactionId,
-      remainingPaths,
+      scope,
+      userId,
+      {
+        extraPaths: input.attendanceCode
+          ? [[`sessions/${sessionId}/attendanceCodes`, input.attendanceCode]]
+          : [],
+      },
     );
-    const [enrollment, attendanceCode] = remaining;
-    if (!enrollment) throw new RequestError(403, 'unauthorized');
+    if (!hasStudentEnrollment(scope, participantDoc, labMemberDoc)) {
+      throw new RequestError(403, 'unauthorized');
+    }
+    const [attendanceCode] = extraDocs;
 
     if (input.attendanceCode) {
       const code = attendanceCode;
@@ -555,20 +612,31 @@ async function handleManualAttendance(request, env) {
       transactionId,
       [['schedules', session.scheduleId]],
     );
-    if (!schedule || schedule.assistantId !== assistantId) {
+    if (!schedule) {
       throw new RequestError(403, 'unauthorized');
     }
-    if (typeof schedule.classId !== 'string' || !schedule.classId) {
+    const scope = resolveScheduleScope(schedule);
+    if (!scope.classId && !scope.labGroupId) {
       throw new RequestError(404, 'unknown-session');
     }
 
-    const [participant] = await getDocuments(
+    const { participantDoc, labMemberDoc, labAsprakDoc } = await loadScheduleAccessDocs(
       projectId,
       accessToken,
       transactionId,
-      [['participants', `${schedule.classId}_${input.userId}`]],
+      scope,
+      input.userId,
+      {
+        assistantId,
+        needsAsprakLookup: schedule.assistantId !== assistantId,
+      },
     );
-    if (!participant) throw new RequestError(403, 'unauthorized');
+    if (!hasAssistantAccess(schedule, scope, assistantId, labAsprakDoc)) {
+      throw new RequestError(403, 'unauthorized');
+    }
+    if (!hasStudentEnrollment(scope, participantDoc, labMemberDoc)) {
+      throw new RequestError(403, 'unauthorized');
+    }
 
     const now = new Date();
     const fields = {

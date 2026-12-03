@@ -260,6 +260,7 @@ export type LateFine = {
   amount: number;
   status: 'unpaid' | 'paid' | 'waived';
   paymentStatus?: PaymentStatus | null;
+  createdAt?: string | null;
 };
 
 export type PaymentTransaction = {

@@ -497,17 +497,24 @@ export function subscribeToLateFinesForUser(
   return onSnapshot(
     query(collection(getFirebaseDb(), 'lateFines'), where('userId', '==', userId)),
     (snapshot) => onData(snapshot.docs.flatMap((item) => {
-      const { amount, status, paymentStatus, sessionId } = item.data();
+      const { amount, status, paymentStatus, sessionId, createdAt } = item.data();
       if (typeof amount !== 'number' || !['unpaid', 'paid', 'waived'].includes(status)) return [];
+      const createdAtIso =
+        createdAt instanceof Timestamp
+          ? createdAt.toDate().toISOString()
+          : typeof createdAt === 'string' && createdAt.length > 0
+            ? createdAt
+            : null;
       return [{
         attendanceId: item.id,
-        sessionId: typeof sessionId === 'string' ? sessionId : undefined,
+        ...(typeof sessionId === 'string' && sessionId.length > 0 ? { sessionId } : {}),
         amount,
         status,
         paymentStatus:
           paymentStatus === 'pending' || paymentStatus === 'success' || paymentStatus === 'failed'
             ? paymentStatus
             : null,
+        createdAt: createdAtIso,
       }];
     })),
     onError,

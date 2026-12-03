@@ -417,6 +417,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       currentUserDataIsLoaded
         ? schedules.filter((schedule) =>
             schedule.status !== 'cancelled' &&
+            schedule.status !== 'rescheduled' &&
             (currentUser.role !== 'asisten' ||
               schedule.assistantId === currentUser.id ||
               (typeof schedule.labGroupId === 'string' &&

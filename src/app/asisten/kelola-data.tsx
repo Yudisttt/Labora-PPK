@@ -116,7 +116,6 @@ export default function ManagePracticumDataScreen() {
   const [classes, setClasses] = useState<PracticumClass[]>([]);
   const [participants, setParticipants] = useState<ClassParticipant[]>([]);
   const [users, setUsers] = useState<User[]>([]);
-  const [schedules, setSchedules] = useState<PracticumSchedule[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -144,6 +143,25 @@ export default function ManagePracticumDataScreen() {
   const [selectedUserId, setSelectedUserId] = useState('');
 
   const [allSchedules, setAllSchedules] = useState<PracticumSchedule[]>([]);
+  const assignedLabGroupIds = useMemo(
+    () =>
+      new Set(
+        myLabMemberships
+          .filter((member) => member.role === 'asprak')
+          .map((member) => member.labGroupId),
+      ),
+    [myLabMemberships],
+  );
+  const schedules = useMemo(
+    () =>
+      allSchedules.filter(
+        (schedule) =>
+          schedule.assistantId === currentUser?.id ||
+          (typeof schedule.labGroupId === 'string' &&
+            assignedLabGroupIds.has(schedule.labGroupId)),
+      ),
+    [allSchedules, assignedLabGroupIds, currentUser?.id],
+  );
   const [scheduleRoom, setScheduleRoom] = useState('');
   const [scheduleDate, setScheduleDate] = useState('');
   const [startTime, setStartTime] = useState('');
@@ -362,9 +380,8 @@ export default function ManagePracticumDataScreen() {
         }, (error) => handleError('praktikan profiles', error)),
         listenSchedules((value) => {
           setAllSchedules(value);
-          setSchedules(value);
           markLoaded('schedules');
-        }, (error) => handleError('schedules', error), currentUser.id),
+        }, (error) => handleError('schedules', error)),
       );
     } catch (subscriptionError) {
       handleError(
