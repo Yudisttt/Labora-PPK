@@ -390,15 +390,40 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     [currentUser, currentUserDataIsLoaded, users],
   );
+  const visibleMyLabMemberships = useMemo(
+    () => {
+      if (!currentUser) return [];
+      const userNim = currentUser.identityNumber.trim().toLocaleUpperCase();
+      return myLabMemberships.filter(
+        (member) =>
+          member.userId === currentUser.id ||
+          (userNim.length > 0 &&
+            member.identityNumber.trim().toLocaleUpperCase() === userNim),
+      );
+    },
+    [currentUser, myLabMemberships],
+  );
+  const assignedAsprakLabGroupIds = useMemo(
+    () =>
+      new Set(
+        visibleMyLabMemberships
+          .filter((member) => member.role === 'asprak')
+          .map((member) => member.labGroupId),
+      ),
+    [visibleMyLabMemberships],
+  );
   const visibleSchedules = useMemo(
     () =>
       currentUserDataIsLoaded
         ? schedules.filter((schedule) =>
             schedule.status !== 'cancelled' &&
-            (currentUser.role !== 'asisten' || schedule.assistantId === currentUser.id),
+            (currentUser.role !== 'asisten' ||
+              schedule.assistantId === currentUser.id ||
+              (typeof schedule.labGroupId === 'string' &&
+                assignedAsprakLabGroupIds.has(schedule.labGroupId))),
           )
         : [],
-    [currentUser, currentUserDataIsLoaded, schedules],
+    [assignedAsprakLabGroupIds, currentUser, currentUserDataIsLoaded, schedules],
   );
   const visibleSessions = useMemo(() => {
     if (!currentUserDataIsLoaded) return [];
@@ -413,19 +438,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const visibleLabMembers = useMemo(
     () => (currentUser && currentUser.role !== 'praktikan' ? labMembers : []),
     [currentUser, labMembers],
-  );
-  const visibleMyLabMemberships = useMemo(
-    () => {
-      if (!currentUser) return [];
-      const userNim = currentUser.identityNumber.trim().toLocaleUpperCase();
-      return myLabMemberships.filter(
-        (member) =>
-          member.userId === currentUser.id ||
-          (userNim.length > 0 &&
-            member.identityNumber.trim().toLocaleUpperCase() === userNim),
-      );
-    },
-    [currentUser, myLabMemberships],
   );
   const visibleMyLabGroups = useMemo(() => {
     const groupIds = new Set(

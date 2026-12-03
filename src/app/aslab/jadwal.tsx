@@ -40,7 +40,7 @@ export default function AslabJadwalScreen() {
 
   const [labGroups, setLabGroups] = useState<LabGroup[]>([]);
   const [activeTab, setActiveTab] = useState<TabKey>('berlangsung');
-  const [period, setPeriod] = useState<PeriodKey>('minggu');
+  const [period, setPeriod] = useState<PeriodKey>('semua');
   const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
