@@ -13,7 +13,11 @@ export type InAppNotification = {
   id: string;
   title: string;
   body: string;
-  destination: 'praktikan/jadwal' | 'praktikan/izin';
+  destination:
+    | 'praktikan/jadwal'
+    | 'praktikan/izin'
+    | 'praktikan/pembayaran'
+    | 'praktikan/riwayat-pembayaran';
   createdAt: Date | null;
 };
 
@@ -36,7 +40,12 @@ export function subscribeToInAppNotifications(
           if (
             typeof data.title !== 'string' ||
             typeof data.body !== 'string' ||
-            (data.destination !== 'praktikan/jadwal' && data.destination !== 'praktikan/izin')
+            ![
+              'praktikan/jadwal',
+              'praktikan/izin',
+              'praktikan/pembayaran',
+              'praktikan/riwayat-pembayaran',
+            ].includes(data.destination)
           ) {
             return [];
           }

@@ -203,19 +203,16 @@ export async function decidePermissionRequest(
 
       const sessionRef = doc(db, 'sessions', sessionId);
       const attendanceRef = doc(db, 'attendance', `${sessionId}_${userId}`);
-      const sessionSnapshot = await transaction.get(sessionRef);
-      const attendanceSnapshot = await transaction.get(attendanceRef);
+      const [sessionSnapshot, attendanceSnapshot] = await Promise.all([
+        transaction.get(sessionRef),
+        transaction.get(attendanceRef),
+      ]);
 
       if (!sessionSnapshot.exists()) {
         throw new Error('Sesi praktikum pada pengajuan tidak ditemukan.');
       }
-
       if (attendanceSnapshot.exists()) {
-        throw new Error(
-          attendanceSnapshot.data().status === 'excused'
-            ? 'Praktikan sudah memiliki status izin pada sesi ini.'
-            : 'Praktikan sudah presensi; status kehadiran tidak dapat diubah menjadi izin.',
-        );
+        throw new Error('Presensi sudah tercatat; status kehadiran tidak dapat diubah menjadi izin.');
       }
 
       transaction.set(attendanceRef, {

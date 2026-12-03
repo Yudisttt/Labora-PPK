@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { router } from 'expo-router';
 import { BackButton } from '@/components/back-button';
-import { BlurView } from 'expo-blur';
+import { Ionicons } from '@expo/vector-icons';
 import {
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,7 +14,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { PaginatedCards } from '@/components/paginated-cards';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
   decidePermissionRequest,
@@ -71,6 +70,7 @@ export default function AsistenIzinScreen() {
     error: string | null;
   } | null>(null);
   const [filter, setFilter] = useState<RequestFilter>('pending');
+  const [filterModalVisible, setFilterModalVisible] = useState(false);
   const [pendingDecision, setPendingDecision] = useState<PendingDecision>(null);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -82,7 +82,10 @@ export default function AsistenIzinScreen() {
     ),
   []);
 
-  const requests = requestsState?.requests ?? EMPTY_REQUESTS;
+  const requests = useMemo(() => {
+    const sessionIds = new Set(sessions.map((session) => session.id));
+    return (requestsState?.requests ?? EMPTY_REQUESTS).filter((request) => sessionIds.has(request.sessionId));
+  }, [requestsState, sessions]);
   const filteredRequests = useMemo(
     () => filter === 'all' ? requests : requests.filter((request) => request.status === filter),
     [filter, requests],
@@ -93,6 +96,13 @@ export default function AsistenIzinScreen() {
     approved: requests.filter((request) => request.status === 'approved').length,
     rejected: requests.filter((request) => request.status === 'rejected').length,
   }), [requests]);
+  const filterOptions: { value: RequestFilter; label: string; count: number }[] = [
+    { value: 'pending', label: STATUS_LABELS.pending, count: counts.pending },
+    { value: 'all', label: 'Semua', count: counts.all },
+    { value: 'approved', label: STATUS_LABELS.approved, count: counts.approved },
+    { value: 'rejected', label: STATUS_LABELS.rejected, count: counts.rejected },
+  ];
+  const selectedFilter = filterOptions.find((option) => option.value === filter);
 
   async function confirmDecision() {
     if (!pendingDecision || !currentUser) return;
@@ -122,36 +132,48 @@ export default function AsistenIzinScreen() {
             accessibilityLabel="Kembali ke jadwal"
             onPress={() => router.canGoBack() ? router.back() : router.replace('/asisten/jadwal')}
           />
-          <BlurView intensity={56} tint="light" style={styles.pageIntro}>
-            <ThemedText type="subtitle">Pemeriksaan Pengajuan Izin</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
+          <View
+            style={[
+              styles.pageIntro,
+              {
+                backgroundColor: theme.glassGreen,
+                backgroundImage: `linear-gradient(135deg, ${theme.moss} 0%, #40502C 88%)`,
+                borderColor: theme.glassBorderHighlight,
+                shadowColor: theme.primary,
+              },
+            ]}
+          >
+            <ThemedText style={[styles.pageIntroTitle, { color: theme.primaryText }]}>
+              Pemeriksaan Pengajuan Izin
+            </ThemedText>
+            <ThemedText style={[styles.pageIntroSubtitle, { color: theme.primaryText }]}>
               Tinjau alasan dan hasil klasifikasi AI. Keputusan izin tetap ditentukan oleh asisten.
             </ThemedText>
-          </BlurView>
-          <View style={styles.filters}>
-            {(['pending', 'all', 'approved', 'rejected'] as const).map((item) => {
-              const selected = filter === item;
-              const label = item === 'all' ? 'Semua' : STATUS_LABELS[item];
-              return (
-                <Pressable
-                  key={item}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  onPress={() => setFilter(item)}
-                  style={[
-                    styles.filterButton,
-                    {
-                      backgroundColor: selected ? theme.primary : '#F6F3EC',
-                      borderColor: selected ? theme.primary : '#E6E0D2',
-                    },
-                  ]}
-                >
-                  <ThemedText type="smallBold" style={{ color: selected ? theme.primaryText : theme.text }}>
-                    {label} ({counts[item]})
-                  </ThemedText>
-                </Pressable>
-              );
-            })}
+          </View>
+          <View style={styles.filterRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Filter status, saat ini ${selectedFilter?.label ?? 'Semua'}`}
+              accessibilityState={{ expanded: filterModalVisible }}
+              onPress={() => setFilterModalVisible(true)}
+              style={({ pressed }) => [
+                styles.filterTrigger,
+                { borderColor: theme.border },
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons name="filter-outline" size={19} color={theme.primary} />
+              <ThemedText type="smallBold">Filter Status</ThemedText>
+              <ThemedText
+                type="small"
+                numberOfLines={1}
+                themeColor="textSecondary"
+                style={styles.filterTriggerValue}
+              >
+                {selectedFilter?.label} ({selectedFilter?.count})
+              </ThemedText>
+              <Ionicons name="chevron-down" size={18} color={theme.textSecondary} />
+            </Pressable>
           </View>
 
           {!requestsState ? (
@@ -171,7 +193,9 @@ export default function AsistenIzinScreen() {
             </View>
           ) : (
             <PaginatedCards
+              key={filter}
               items={filteredRequests}
+              pageSize={5}
               keyExtractor={(request) => request.id}
               renderItem={(request) => {
             const session = sessions.find((item) => item.id === request.sessionId);
@@ -255,6 +279,79 @@ export default function AsistenIzinScreen() {
 
       <Modal
         transparent
+        visible={filterModalVisible}
+        animationType="fade"
+        onRequestClose={() => setFilterModalVisible(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Tutup filter status"
+            style={StyleSheet.absoluteFill}
+            onPress={() => setFilterModalVisible(false)}
+          />
+          <ThemedView
+            style={[
+              styles.filterModalCard,
+              { backgroundColor: theme.backgroundElement, borderColor: theme.border },
+            ]}
+          >
+            <View style={styles.filterModalHeader}>
+              <View style={styles.filterModalHeading}>
+                <ThemedText type="subtitle">Filter Pengajuan Izin</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Pilih status pengajuan yang ingin ditampilkan.
+                </ThemedText>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Tutup filter"
+                onPress={() => setFilterModalVisible(false)}
+                style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}
+              >
+                <Ionicons name="close" size={18} color={theme.text} />
+              </Pressable>
+            </View>
+            <View style={styles.filterOptions}>
+              {filterOptions.map((option) => {
+                const selected = filter === option.value;
+                return (
+                  <Pressable
+                    key={option.value}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    onPress={() => {
+                      setFilter(option.value);
+                      setFilterModalVisible(false);
+                    }}
+                    style={({ pressed }) => [
+                      styles.filterOption,
+                      {
+                        backgroundColor: selected ? theme.glassGreenLight : theme.backgroundElement,
+                        borderColor: selected ? theme.primary : theme.border,
+                      },
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <ThemedText type="smallBold" style={styles.filterOptionLabel}>
+                      {option.label}
+                    </ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {option.count}
+                    </ThemedText>
+                    {selected ? (
+                      <Ionicons name="checkmark-circle" size={20} color={theme.primary} />
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </View>
+          </ThemedView>
+        </View>
+      </Modal>
+
+      <Modal
+        transparent
         visible={Boolean(pendingDecision)}
         animationType="fade"
         onRequestClose={() => {
@@ -267,7 +364,9 @@ export default function AsistenIzinScreen() {
               {pendingDecision?.decision === 'approved' ? 'Terima pengajuan izin?' : 'Tolak pengajuan izin?'}
             </ThemedText>
             <ThemedText themeColor="textSecondary">
-              Keputusan ini akan langsung tersimpan dan terlihat oleh praktikan.
+              {pendingDecision?.decision === 'approved'
+                ? 'Praktikan akan dicatat tidak hadir dengan izin dan dibebaskan dari denda sesi ini.'
+                : 'Keputusan ini akan tersimpan dan terlihat oleh praktikan.'}
             </ThemedText>
             {actionError ? <ThemedText style={{ color: theme.danger }}>{actionError}</ThemedText> : null}
             <View style={styles.actions}>
@@ -297,13 +396,30 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
   },
   pageIntro: {
-    gap: Spacing.one,
-    padding: Spacing.three,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.82)',
-    backgroundColor: 'rgba(255,255,255,0.52)',
-    ...(Platform.OS === 'web' ? { backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' } as object : {}),
+    minHeight: 112,
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.four,
+    paddingVertical: Spacing.three,
+    gap: 6,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 56,
+    borderBottomLeftRadius: 56,
+    borderBottomRightRadius: 16,
+    borderWidth: 1.5,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.16,
+    shadowRadius: 18,
+    elevation: 5,
+  },
+  pageIntroTitle: {
+    fontFamily: Fonts.bold,
+    fontSize: 22,
+    lineHeight: 28,
+  },
+  pageIntroSubtitle: {
+    fontFamily: Fonts.regular,
+    fontSize: 13,
+    lineHeight: 20,
   },
   backButton: {
     width: 40,
@@ -341,8 +457,16 @@ const styles = StyleSheet.create({
     fontSize: 20,
     lineHeight: 26,
   },
-  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  filterButton: { borderWidth: 1, borderRadius: 999, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
+  filterRow: { width: '100%' },
+  filterTrigger: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.three, borderWidth: 1, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.68)' },
+  filterTriggerValue: { flex: 1, textAlign: 'right' },
+  filterModalCard: { width: '100%', maxWidth: 440, alignSelf: 'center', borderWidth: 1, borderRadius: 18, padding: Spacing.four, gap: Spacing.three },
+  filterModalHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  filterModalHeading: { flex: 1, gap: Spacing.one },
+  closeButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#EDE5D4' },
+  filterOptions: { gap: Spacing.two },
+  filterOption: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, borderWidth: 1, borderRadius: 14 },
+  filterOptionLabel: { flex: 1 },
   messageCard: { padding: Spacing.three, borderRadius: 14, borderWidth: 1.5, gap: Spacing.one, backgroundColor: 'rgba(255,255,255,0.68)' },
   errorCard: { borderColor: '#B42318', backgroundColor: '#FDECEA' },
   requestCard: { padding: Spacing.three, borderRadius: 16, borderWidth: 1.5, gap: Spacing.two, shadowColor: '#354024', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.07, shadowRadius: 12, elevation: 2 },
