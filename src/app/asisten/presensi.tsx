@@ -36,11 +36,22 @@ export default function AsistenPresensiScreen() {
   const [manualError, setManualError] = useState<string | null>(null);
   const [manualTarget, setManualTarget] = useState<{ sessionId: string; participantId: string; participantName: string } | null>(null);
   const openSessions = useMemo(
-    () => sessions.filter((session) =>
-      session.status === 'open' &&
-      getScheduleForSession(session.id)?.assistantId === currentUser?.id,
-    ),
-    [currentUser?.id, getScheduleForSession, sessions],
+    () => sessions.filter((session) => {
+      if (session.status !== 'open' || !currentUser) return false;
+
+      const schedule = getScheduleForSession(session.id);
+      if (!schedule) return false;
+      if (schedule.assistantId === currentUser.id) return true;
+
+      // Asprak can help manage sessions for the lab group they belong to.
+      return typeof schedule.labGroupId === 'string' && labMembers.some(
+        (member) =>
+          member.labGroupId === schedule.labGroupId &&
+          member.userId === currentUser.id &&
+          member.role === 'asprak',
+      );
+    }),
+    [currentUser, getScheduleForSession, labMembers, sessions],
   );
 
   useEffect(() => listenParticipants(
