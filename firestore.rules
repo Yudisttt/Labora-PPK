@@ -99,6 +99,17 @@ service cloud.firestore {
       return exists(participantPath(classId, uid));
     }
 
+    function validParticipant(participantId, data) {
+      return data.keys().hasOnly(['classId', 'userId', 'createdAt'])
+        && data.keys().hasAll(['classId', 'userId', 'createdAt'])
+        && data.classId is string
+        && data.userId is string
+        && participantId == data.classId + '_' + data.userId
+        && data.createdAt == request.time
+        && exists(userPath(data.userId))
+        && get(userPath(data.userId)).data.role == 'praktikan';
+    }
+
     function validClass(data) {
       return data.keys().hasAll(['name', 'course', 'assistantId'])
         && data.name is string
@@ -317,7 +328,10 @@ service cloud.firestore {
     match /participants/{participantId} {
       allow read: if isStaff()
         || (isPraktikan() && resource.data.userId == request.auth.uid);
-      allow write: if false;
+      allow create: if isAslab()
+        && validParticipant(participantId, request.resource.data);
+      allow update: if false;
+      allow delete: if isAslab();
     }
 
     match /lateFines/{attendanceId} {
